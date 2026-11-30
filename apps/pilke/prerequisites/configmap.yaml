@@ -372,3 +372,9 @@ data:
   # flagged) and queues the rest. The admin shows what it would approve either way
   # (filter "auto eligible"); treffit-backend docs/venues.md §6.
   VENUE_HOURS_AUTO_APPLY: "false"
+  # Profile moderation (treffit-backend docs/moderation.md). On, every new photo is
+  # queued for `pilke-moderation` (app/deployment-moderation.yaml), the scheduler
+  # feeds it the backlog, and staff get a daily digest of the admin's queue. ⚠️ Turn
+  # it on only once that Deployment is running: with no worker the checks wait and
+  # the photos stay shown, unchecked, which the digest reports.
+  PHOTO_MODERATION_ENABLED: "1"
