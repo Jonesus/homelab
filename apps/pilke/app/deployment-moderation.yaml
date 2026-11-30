@@ -1,0 +1,89 @@
+# The photo moderation worker: `db_worker --queue-name moderation`, the only process
+# that drains the `moderation` queue. Each new profile photo is read by two small
+# ONNX models baked into its image (treffit-backend `Dockerfile.moderation`,
+# published as `treffit-backend-moderation` with the server's tags), and a confident
+# explicit one is hidden until staff decide in the admin. treffit-backend
+# docs/moderation.md.
+#
+# ⚠️ A SEPARATE IMAGE, ONE TAG. ONNX Runtime and the models are what only this
+# process needs, so the server image does not carry them. Bump `image:` and
+# SERVICE_VERSION with the other Deployments: the code that queues the check and
+# the code that runs it must be the same commit.
+#
+# Reads photographs back from the object store through `pilke-app-secrets`, like
+# the API; writes nothing there. One replica is plenty: a check is about 150 ms of
+# one core, and checks are claimed with SKIP LOCKED, so more replicas are safe.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pilke-moderation
+  namespace: pilke
+  labels:
+    app: pilke-moderation
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: pilke-moderation
+  template:
+    metadata:
+      annotations:
+        kubectl.kubernetes.io/restartedAt: "2026-11-30T23:00:00+02:00"
+      labels:
+        app: pilke-moderation
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      imagePullSecrets:
+        - name: ghcr-pull
+      containers:
+        - name: moderation
+          image: ghcr.io/boissit/treffit-backend-moderation:sha-MODSHA
+          command:
+            - opentelemetry-instrument
+            - python
+            - manage.py
+            - db_worker
+            - --queue-name
+            - moderation
+          envFrom:
+            - configMapRef:
+                name: pilke-config
+            - secretRef:
+                name: pilke-app-secrets
+          env:
+            - name: OTEL_SERVICE_NAME
+              value: pilke-moderation
+            - name: SERVICE_VERSION
+              value: sha-MODSHA
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: "service.version=$(SERVICE_VERSION)"
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: pilke-postgres-user
+                  key: username
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pilke-postgres-user
+                  key: password
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            # The two sessions hold about 150 MB once loaded; a photo is decoded
+            # at 768 px at most.
+            requests:
+              cpu: 50m
+              memory: 384Mi
+            limits:
+              cpu: "1"
+              memory: 768Mi
+      restartPolicy: Always

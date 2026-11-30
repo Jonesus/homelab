@@ -6,6 +6,8 @@ resources:
   - deployment-api.yaml
   - deployment-worker.yaml
   - deployment-scheduler.yaml
+  # The photo moderation worker, on its own image (treffit-backend docs/moderation.md).
+  - deployment-moderation.yaml
   - service.yaml
   - ingress-internal.yaml
   - assets-route.yaml
