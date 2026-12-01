@@ -27,13 +27,15 @@ spec:
             - name: adguard-data
               mountPath: /opt/adguardhome/conf
               subPath: config
+          # 128Mi/100m OOM-killed and throttled it at the evening query peak,
+          # timing out every upstream and stalling LAN DNS. No CPU limit on
+          # purpose: throttling a resolver shows up as client timeouts.
           resources:
             requests:
-              cpu: 10m
-              memory: 16Mi
-            limits:
-              cpu: 100m
+              cpu: 50m
               memory: 128Mi
+            limits:
+              memory: 512Mi
       volumes:
         - name: adguard-data
           persistentVolumeClaim:
