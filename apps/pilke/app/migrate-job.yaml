@@ -30,7 +30,7 @@ spec:
         - name: ghcr-pull
       containers:
         - name: migrate
-          image: ghcr.io/boissit/treffit-backend:sha-057af97
+          image: ghcr.io/boissit/treffit-backend:sha-f841a70
           command:
             - sh
             - -c
