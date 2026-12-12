@@ -197,13 +197,21 @@ data:
             # startup and refuses to run -- so a bad expression here does not degrade
             # alerting, it stops the pod booting while the previous one keeps
             # evaluating. Test an expression against the store before committing it.
+            #
+            # A row whose every attempt found the user with no registered device is
+            # deliberately not matched: `outbox._fail` logs it at INFO as "dropped:
+            # no registered device", without the word below. Nothing failed
+            # and nobody can fix it: it is a tester account with no phone, fourteen at
+            # a time on each weekly `no_slots`, and paging on it buries the real ones.
             expr: 'logger:"treffit_backend.notifications."* AND _msg:"abandoned" | stats count() as abandoned | filter abandoned:>0'
             labels:
               severity: warning
             annotations:
               summary: "{{ $value }} push notification(s) were abandoned in the last 5 minutes"
               description: >-
-                Expo confirmed a failure, so the row holds Expo's own words in
-                `last_error`. `manage.py send_notifications --requeue-abandoned`
+                A channel kept failing or Expo refused every device, and the
+                row holds the provider's own words in `last_error`. A user with
+                no registered device is not alerted. `manage.py
+                send_notifications --requeue-abandoned`
                 is the re-arm once the cause is understood; requeueing a
                 deactivated token just abandons it again.
