@@ -220,6 +220,15 @@ spec:
             envflag.enable: true
             envflag.prefix: VM_
             loggerFormat: json
+            # What makes "vmalert reloads it without a restart" true. vmalert
+            # reads its rule files at startup and otherwise only on
+            # `/-/reload` or SIGHUP; nothing in this chart watches the mounted
+            # ConfigMap. With this it re-reads them every minute, so a rule
+            # change is live within about two (kubelet's ConfigMap sync, then
+            # this). A rule that no longer parses is refused and the previous
+            # set keeps evaluating, with `vmalert_config_last_reload_successful`
+            # at 0.
+            configCheckInterval: 1m
             # A glob, so adding a second rules file to the ConfigMap needs no
             # change here. The chart's mount point is /config and is not
             # configurable.
@@ -352,6 +361,8 @@ spec:
             envflag.enable: true
             envflag.prefix: VM_
             loggerFormat: json
+            # Same as the logs instance, and for the same reason.
+            configCheckInterval: 1m
             rule:
               - /config/*.yaml
 
