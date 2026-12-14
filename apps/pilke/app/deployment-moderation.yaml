@@ -42,7 +42,7 @@ spec:
         - name: ghcr-pull
       containers:
         - name: moderation
-          image: ghcr.io/boissit/treffit-backend-moderation:sha-5ba6891
+          image: ghcr.io/boissit/treffit-backend-moderation:sha-c66fc08
           command:
             - opentelemetry-instrument
             - python
@@ -59,7 +59,7 @@ spec:
             - name: OTEL_SERVICE_NAME
               value: pilke-moderation
             - name: SERVICE_VERSION
-              value: sha-5ba6891
+              value: sha-c66fc08
             - name: OTEL_RESOURCE_ATTRIBUTES
               value: "service.version=$(SERVICE_VERSION)"
             - name: POSTGRES_USER
