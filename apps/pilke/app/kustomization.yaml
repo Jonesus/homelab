@@ -72,3 +72,8 @@ configMapGenerator:
       # dismissible notice asks the user to update; everything still works.
       - APP_RECOMMENDED_BUILD_ANDROID=38
       - APP_RECOMMENDED_BUILD_IOS=37
+      # Where the update notice and the wall send an iOS user. The App Store listing
+      # is not public while Pilke is in TestFlight (its URL answers 404), so iOS
+      # points at the testers' public TestFlight link, which opens the TestFlight
+      # app. Remove this at launch and the backend's default App Store URL returns.
+      - APP_STORE_URL_IOS=https://testflight.apple.com/join/Gsg3WQrU
