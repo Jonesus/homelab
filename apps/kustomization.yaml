@@ -36,4 +36,8 @@ resources:
   - pilke/observability-charts.yaml
   - pilke/log-agent.yaml
   - backup-photos/app.yaml
+  # Cluster-wide metrics and the backup alerts; notifies through the pilke
+  # Alertmanager.
+  - monitoring/app.yaml
+  - monitoring/charts.yaml
   - internal-ingresses/app.yaml

@@ -1,0 +1,334 @@
+# Cluster-wide metrics for the backups and the stores they land in, in the
+# `monitoring` namespace: VictoriaMetrics with its built-in scraper,
+# kube-state-metrics, a blackbox exporter and one vmalert. The rules are in
+# `rules/alert-rules.yaml`.
+#
+# Notifications go through the Alertmanager that the pilke telemetry stack
+# already runs (`../pilke/observability-charts.yaml`), which posts to the Home
+# Assistant webhook that pushes to the phone. One Alertmanager for the whole
+# cluster means one place to silence and one grouping state; a second one here
+# would duplicate the receiver and its webhook id for no gain.
+#
+# Every chart is pinned to an exact version, for the same reason as in the pilke
+# stack: the Service names below (`vmsingle-monitoring`, `kube-state-metrics`,
+# `blackbox-exporter`) come out of chart templates and are written by hand into
+# the scrape config and the vmalert datasource.
+
+# ---------------------------------------------------------------------------
+# VictoriaMetrics single node, which also does the scraping (`-promscrape`), so
+# there is no separate vmagent. Service `vmsingle-monitoring:8428`.
+# ---------------------------------------------------------------------------
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring-victoria-metrics
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    namespace: monitoring
+    server: https://kubernetes.default.svc
+  project: apps
+  source:
+    chart: victoria-metrics-single
+    repoURL: https://victoriametrics.github.io/helm-charts/
+    targetRevision: 0.53.0
+    helm:
+      releaseName: monitoring
+      valuesObject:
+        # Operator-style names: the Service is `vmsingle-monitoring`, which is
+        # what vmalert's datasource URL is written against.
+        useLegacyNaming: false
+
+        # A ClusterRole for service discovery (pods, nodes) and
+        # `nodes/metrics`, which is what the kubelet authorizes its /metrics
+        # against.
+        rbac:
+          create: true
+          namespaced: false
+
+        server:
+          mode: deployment
+          # Alerting history, not an archive. Thirty days covers "when did this
+          # start" for anything the rules below fire on.
+          retentionPeriod: 30d
+
+          persistentVolume:
+            enabled: true
+            # There is no default StorageClass in this cluster; a PVC without
+            # one stays Pending.
+            storageClassName: iscsi
+            size: 10Gi
+
+          resources:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 768Mi
+
+          scrape:
+            enabled: true
+            config:
+              global:
+                scrape_interval: 30s
+              scrape_configs:
+                - job_name: victoriametrics
+                  static_configs:
+                    - targets: ["localhost:8428"]
+
+                - job_name: vmalert
+                  static_configs:
+                    - targets: ["vmalert-monitoring:8880"]
+
+                # Jobs, CronJobs, StatefulSets and PVCs as metrics.
+                - job_name: kube-state-metrics
+                  # Keeps the object's own `namespace` label rather than
+                  # renaming it to `exported_namespace`.
+                  honor_labels: true
+                  static_configs:
+                    - targets: ["kube-state-metrics:8080"]
+
+                # Every CNPG instance's exporter, wherever the cluster lives.
+                # The `metrics` port name is CNPG's own and stable across
+                # operator versions.
+                - job_name: cnpg
+                  kubernetes_sd_configs:
+                    - role: pod
+                  relabel_configs:
+                    - source_labels: [__meta_kubernetes_pod_label_cnpg_io_podRole]
+                      regex: instance
+                      action: keep
+                    - source_labels: [__meta_kubernetes_pod_container_port_name]
+                      regex: metrics
+                      action: keep
+                    - source_labels: [__meta_kubernetes_namespace]
+                      target_label: namespace
+                    - source_labels: [__meta_kubernetes_pod_name]
+                      target_label: pod
+                    - source_labels: [__meta_kubernetes_pod_label_cnpg_io_cluster]
+                      target_label: cluster
+                    - source_labels: [__meta_kubernetes_pod_label_cnpg_io_instanceRole]
+                      target_label: role
+
+                # The kubelet on each node, for PVC usage only. Everything else
+                # the kubelet exports is dropped at scrape time: it is thousands
+                # of series nothing here reads. The chart's ClusterRole grants
+                # `nodes/metrics`, which is what the kubelet checks the token
+                # against. Its serving certificate is signed by the cluster CA
+                # (kubelet-serving-cert-approver) with the node IP as a SAN, so
+                # it verifies against the service account's CA bundle.
+                - job_name: kubelet
+                  scheme: https
+                  tls_config:
+                    ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+                  bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+                  kubernetes_sd_configs:
+                    - role: node
+                  relabel_configs:
+                    - source_labels: [__meta_kubernetes_node_address_InternalIP]
+                      target_label: __address__
+                      replacement: $1:10250
+                    - source_labels: [__meta_kubernetes_node_name]
+                      target_label: node
+                  metric_relabel_configs:
+                    - source_labels: [__name__]
+                      regex: kubelet_volume_stats_(used|capacity|available)_bytes
+                      action: keep
+
+                # The QNAP's NFS port. A TCP connect is the cheapest check that
+                # says "the server answers"; it does not prove an export is
+                # mountable, but the NFS-client hang that wedged garage-backup
+                # leaves no other trace a scraper can see, and a server that
+                # stopped answering on 2049 is the case this exists for.
+                - job_name: blackbox-tcp
+                  metrics_path: /probe
+                  params:
+                    module: [tcp_connect]
+                  static_configs:
+                    - targets: ["192.168.1.103:2049"]
+                      labels:
+                        probe: qnap-nfs
+                  relabel_configs:
+                    - source_labels: [__address__]
+                      target_label: __param_target
+                    - source_labels: [__param_target]
+                      target_label: instance
+                    - target_label: __address__
+                      replacement: blackbox-exporter:9115
+
+  syncPolicy:
+    automated:
+      prune: true
+    syncOptions:
+      - CreateNamespace=true
+
+---
+# ---------------------------------------------------------------------------
+# kube-state-metrics. Service `kube-state-metrics:8080`.
+# ---------------------------------------------------------------------------
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring-kube-state-metrics
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    namespace: monitoring
+    server: https://kubernetes.default.svc
+  project: apps
+  source:
+    chart: kube-state-metrics
+    repoURL: https://prometheus-community.github.io/helm-charts
+    targetRevision: 9.2.0
+    helm:
+      releaseName: kube-state-metrics
+      valuesObject:
+        fullnameOverride: kube-state-metrics
+        # Only what the rules read. `secrets` and `configmaps` especially stay
+        # out: their metrics carry object names and labels of every Secret in
+        # the cluster, which nothing here needs.
+        collectors:
+          - cronjobs
+          - jobs
+          - pods
+          - deployments
+          - statefulsets
+          - persistentvolumeclaims
+          - nodes
+        resources:
+          requests:
+            cpu: 10m
+            memory: 64Mi
+          limits:
+            memory: 256Mi
+
+  syncPolicy:
+    automated:
+      prune: true
+    syncOptions:
+      - CreateNamespace=true
+
+---
+# ---------------------------------------------------------------------------
+# Blackbox exporter. Service `blackbox-exporter:9115`. The targets are in the
+# VictoriaMetrics scrape config above; this only defines how to probe.
+# ---------------------------------------------------------------------------
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring-blackbox-exporter
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    namespace: monitoring
+    server: https://kubernetes.default.svc
+  project: apps
+  source:
+    chart: prometheus-blackbox-exporter
+    repoURL: https://prometheus-community.github.io/helm-charts
+    targetRevision: 12.1.1
+    helm:
+      releaseName: blackbox-exporter
+      valuesObject:
+        fullnameOverride: blackbox-exporter
+        config:
+          modules:
+            tcp_connect:
+              prober: tcp
+              timeout: 5s
+              tcp:
+                preferred_ip_protocol: ip4
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            memory: 64Mi
+
+  syncPolicy:
+    automated:
+      prune: true
+    syncOptions:
+      - CreateNamespace=true
+
+---
+# ---------------------------------------------------------------------------
+# vmalert against VictoriaMetrics, notifying the pilke Alertmanager.
+# ---------------------------------------------------------------------------
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring-vmalert
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    namespace: monitoring
+    server: https://kubernetes.default.svc
+  project: apps
+  source:
+    chart: victoria-metrics-alert
+    repoURL: https://victoriametrics.github.io/helm-charts/
+    # The version the two pilke vmalerts run, so all three behave alike.
+    targetRevision: 0.47.0
+    helm:
+      # Renders `vmalert-monitoring`.
+      releaseName: monitoring
+      valuesObject:
+        useLegacyNaming: false
+
+        serviceAccount:
+          create: false
+
+        server:
+          datasource:
+            url: http://vmsingle-monitoring:8428
+
+          # `rules/alert-rules.yaml`, mounted at /config.
+          configMap: monitoring-alert-rules
+
+          notifier:
+            url: http://vmalertmanager-pilke-logs.pilke.svc.cluster.local:9093
+
+          extraArgs:
+            envflag.enable: true
+            envflag.prefix: VM_
+            loggerFormat: json
+            # Re-read the mounted rules every minute, so a committed rule
+            # change is live within about two without a restart.
+            configCheckInterval: 1m
+            rule:
+              - /config/*.yaml
+            # Writes alert state back to VictoriaMetrics and restores it at
+            # start, so a vmalert restart does not reset every `for:` timer.
+            remoteWrite.url: http://vmsingle-monitoring:8428
+            remoteRead.url: http://vmsingle-monitoring:8428
+
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+
+        # Notifications go to the existing Alertmanager in `pilke`.
+        alertmanager:
+          enabled: false
+
+        serviceMonitor:
+          enabled: false
+
+  syncPolicy:
+    automated:
+      prune: true
+    syncOptions:
+      - CreateNamespace=true

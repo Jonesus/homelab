@@ -196,8 +196,8 @@ spec:
           port: 9093
 ---
 # ---------------------------------------------------------------------------
-# Alertmanager. In: the two vmalerts. Out: Home Assistant's webhook, which turns
-# an alert into a push on the owner's phone.
+# Alertmanager. In: the two pilke vmalerts and the one in `monitoring`. Out:
+# Home Assistant's webhook, which turns an alert into a push on the owner's phone.
 #
 # ⚠️ IF THIS IS WRONG, ALERTS STOP AND NOTHING SAYS SO. Every other mistake in
 # this directory shows up as a broken pod or a missing graph; this one shows up
@@ -219,6 +219,19 @@ spec:
   ingress:
     - from:
         - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: victoria-metrics-alert
+              app: server
+      ports:
+        - protocol: TCP
+          port: 9093
+    # The cluster-wide vmalert in `monitoring` (backups, stores), which has no
+    # Alertmanager of its own and sends here.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
             matchLabels:
               app.kubernetes.io/name: victoria-metrics-alert
               app: server

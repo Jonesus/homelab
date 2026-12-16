@@ -72,3 +72,18 @@ spec:
           port: 5432
         - protocol: TCP
           port: 8000
+
+    # The metrics exporter, scraped by VictoriaMetrics in `monitoring`. The
+    # backup-age and WAL-archiving alerts read nothing else; cut this and they
+    # go quiet, with only `ScrapeTargetDown` to say why.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: vmsingle
+              app.kubernetes.io/instance: monitoring
+      ports:
+        - protocol: TCP
+          port: 9187

@@ -1,0 +1,142 @@
+# Alerts on the backups and the stores under them. vmalert-monitoring evaluates
+# these against VictoriaMetrics and sends to the pilke Alertmanager, whose
+# receiver is the Home Assistant webhook that pushes to the phone. Home
+# Assistant titles the push with the alert name and uses the `summary`
+# annotations as the message, so every summary names the component and says
+# what is wrong in one line.
+#
+# ⚠️ AN ABSENT SERIES NEVER FIRES. Every rule below compares a series that
+# exists; if a target stops being scraped, its rule goes quiet rather than
+# firing. `ScrapeTargetDown` is what turns that silence into a notification,
+# so it covers the exporters every other rule depends on.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: monitoring-alert-rules
+data:
+  backups.yaml: |
+    groups:
+      # ---------------------------------------------------------------------
+      - name: postgres-backups
+        interval: 1m
+        rules:
+          # The barman-cloud plugin's own metric. With the plugin method,
+          # CNPG's `cnpg_collector_last_available_backup_timestamp` stays at 0,
+          # so it cannot be the one read here. Nightly at 01:15, so 26h is one
+          # missed night plus slack for a slow upload.
+          - alert: PostgresBaseBackupStale
+            expr: time() - max by (namespace, cluster) (barman_cloud_cloudnative_pg_io_last_available_backup_timestamp) > 26 * 3600
+            for: 15m
+            labels:
+              severity: critical
+            annotations:
+              summary: "{{ $labels.namespace }}/{{ $labels.cluster }}: last base backup {{ $value | humanizeDuration }} ago"
+
+          # archive_command failing. A single failure during a store restart is
+          # retried within seconds; failures still accumulating after ten
+          # minutes mean the object store is refusing or hanging.
+          - alert: PostgresWalArchiveFailing
+            expr: increase(cnpg_pg_stat_archiver_failed_count[10m]) > 0
+            for: 10m
+            labels:
+              severity: critical
+            annotations:
+              summary: "{{ $labels.namespace }}/{{ $labels.pod }}: WAL archiving is failing"
+
+          # archive_timeout is 5min, so whenever WAL is being written a segment
+          # is archived at least every five minutes. The `and` keeps an idle
+          # database, which archives nothing because it switches no segment,
+          # from firing this.
+          - alert: PostgresWalArchiveStale
+            expr: |
+              cnpg_pg_stat_archiver_seconds_since_last_archival > 900
+                and on (namespace, pod)
+              rate(cnpg_collector_wal_bytes[15m]) > 0
+            for: 5m
+            labels:
+              severity: critical
+            annotations:
+              summary: "{{ $labels.namespace }}/{{ $labels.pod }}: no WAL archived for {{ $value | humanizeDuration }} while writes continue"
+
+          # Segments waiting in pg_wal/archive_status. Twenty is 320MB; they
+          # are kept on the data volume until archived, so a stuck archiver
+          # fills the volume at the rate the database writes.
+          - alert: PostgresWalPendingArchive
+            expr: cnpg_collector_pg_wal_archive_status{value="ready"} > 20
+            for: 15m
+            labels:
+              severity: warning
+            annotations:
+              summary: "{{ $labels.namespace }}/{{ $labels.pod }}: {{ $value }} WAL segments waiting to be archived"
+
+      # ---------------------------------------------------------------------
+      - name: backup-jobs
+        interval: 1m
+        rules:
+          # `lastSuccessfulTime` on the CronJob is when its last owned Job
+          # completed. Each threshold is two missed schedules plus slack.
+          #
+          # pilke-db-dump runs hourly at :17.
+          - alert: BackupJobStale
+            expr: time() - kube_cronjob_status_last_successful_time{namespace="pilke", cronjob="pilke-db-dump"} > 2 * 3600
+            for: 5m
+            labels:
+              severity: critical
+            annotations:
+              summary: "{{ $labels.namespace }}/{{ $labels.cronjob }}: no successful run for {{ $value | humanizeDuration }}"
+
+          # assets-mirror nightly at 01:45, backup-photos nightly at 03:00.
+          - alert: BackupJobStale
+            expr: time() - kube_cronjob_status_last_successful_time{namespace=~"garage-backup|immich", cronjob=~"assets-mirror|backup-photos"} > 26 * 3600
+            for: 15m
+            labels:
+              severity: critical
+            annotations:
+              summary: "{{ $labels.namespace }}/{{ $labels.cronjob }}: no successful run for {{ $value | humanizeDuration }}"
+
+      # ---------------------------------------------------------------------
+      - name: stores
+        interval: 1m
+        rules:
+          # Readiness is Garage's own /health on the admin port.
+          - alert: GarageNotReady
+            expr: |
+              kube_statefulset_replicas{namespace=~"garage|garage-backup", statefulset=~"garage|garage-backup"}
+                - kube_statefulset_status_replicas_ready{namespace=~"garage|garage-backup", statefulset=~"garage|garage-backup"}
+                > 0
+            for: 10m
+            labels:
+              severity: critical
+            annotations:
+              summary: "{{ $labels.namespace }}/{{ $labels.statefulset }}: not ready for 10 minutes"
+
+          # TCP connect to the QNAP's NFS port from the blackbox exporter.
+          - alert: QnapNfsUnreachable
+            expr: probe_success{probe="qnap-nfs"} == 0
+            for: 5m
+            labels:
+              severity: critical
+            annotations:
+              summary: "QNAP NFS ({{ $labels.instance }}) not answering for 5 minutes"
+
+          # Any PVC, cluster-wide. A CNPG data volume is also where unarchived
+          # WAL piles up, so this is the backstop for the WAL rules above.
+          - alert: PersistentVolumeFilling
+            expr: kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes > 0.85
+            for: 15m
+            labels:
+              severity: warning
+            annotations:
+              summary: "{{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }}: volume {{ $value | humanizePercentage }} full"
+
+      # ---------------------------------------------------------------------
+      - name: monitoring
+        interval: 1m
+        rules:
+          - alert: ScrapeTargetDown
+            expr: up == 0
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Metrics target {{ $labels.job }} ({{ $labels.instance }}) unreachable; its alerts cannot fire"
