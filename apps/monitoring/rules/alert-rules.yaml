@@ -154,3 +154,15 @@ data:
               severity: warning
             annotations:
               summary: "Metrics target {{ $labels.job }} ({{ $labels.instance }}) unreachable; its alerts cannot fire"
+
+  test.yaml: |
+    groups:
+      - name: end-to-end-test
+        interval: 1m
+        rules:
+          - alert: MonitoringTestNotification
+            expr: vector(1)
+            labels:
+              severity: warning
+            annotations:
+              summary: "Test from vmalert-monitoring: backup alerts reach this phone. Clears in a few minutes."
