@@ -36,6 +36,12 @@ spec:
                 - path: /
                   pathType: ImplementationSpecific
 
+        # On the host network so LAN devices can reach HA directly: WiiM and
+        # other UPnP devices push events to HA's callback address, and
+        # zeroconf/SSDP discovery needs multicast on the LAN.
+        hostNetwork: true
+        dnsPolicy: ClusterFirstWithHostNet
+
         configuration:
           enabled: true
           forceInit: false
