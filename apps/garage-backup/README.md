@@ -24,8 +24,8 @@ rather than a URL.
 Same image and the same CLI as `../garage`, so that README's commands carry over
 with a different namespace. Three things differ, and each is argued in the
 manifest that does it: the metadata is on NFS with **fsync on**, and LMDB rather
-than Sqlite because of how Sqlite hangs there (`app/configmap.yaml`), **TLS** in front of the S3 API (`app/statefulset.yaml`),
-and **no web endpoint** at all.
+than Sqlite because of how Sqlite hangs there (`app/configmap.yaml`), **TLS** in
+front of the S3 API (`app/statefulset.yaml`), and **no web endpoint** at all.
 
 ## Before the first sync
 
