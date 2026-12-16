@@ -5,17 +5,30 @@ metadata:
   namespace: garage-backup
 data:
   garage.toml: |
-    # ⚠️ SQLITE, NOT THE LMDB `../../garage` RUNS, AND THE STORAGE IS WHY. Both
-    # directories are on an NFS export from the QNAP. LMDB works through a
-    # memory-mapped file, and writes through a mapping over NFS are exactly the
-    # case it does not promise to survive; Garage's own documentation also
-    # names LMDB as the engine that corrupts on an unclean shutdown. Sqlite does
-    # ordinary writes and fsyncs, takes a POSIX lock that NFSv4 implements, and
-    # only ever has this one process as a client. It is slower, which is
-    # irrelevant at a few WAL segments a minute.
+    # ⚠️ LMDB, NOT SQLITE: SQLITE HANGS ON THIS NFS CLIENT. Both directories are
+    # on an NFS export from the QNAP. Sqlite in WAL mode keeps its index in a
+    # memory-mapped `db.sqlite-shm` and takes and releases byte-range locks on
+    # it all the time. On these nodes' kernel, releasing such a lock while other
+    # threads write through the mapping can leave the thread in
+    # `nfs_iocounter_wait` for good (fcntl -> do_unlk, no RPC in flight). Garage
+    # opens many connections at once, so a start with real data wedges the
+    # store, on every node and with every mount option tried (4.0, 4.1, sync,
+    # local_lock=all, 4k rsize/wsize).
+    #
+    # LMDB as Garage opens it writes with pwrite and fsync, not through the
+    # mapping (no MDB_WRITEMAP), and takes no byte-range lock after opening, so
+    # it never enters that path. Garage's warning that LMDB corrupts on an
+    # unclean shutdown is about `metadata_fsync = false`; with fsync on, a crash
+    # costs at most the last transaction (Garage sets MDB_NOMETASYNC). One
+    # process on one host is the only client, which is what LMDB needs on a
+    # network filesystem.
+    #
+    # `meta/db.sqlite` is the input `garage convert-db -a sqlite -b lmdb` was
+    # run on, with the pod stopped. It is frozen at that point; going back is
+    # the same command the other way round, also with the pod stopped.
     metadata_dir = "/var/lib/garage/meta"
     data_dir = "/var/lib/garage/data"
-    db_engine = "sqlite"
+    db_engine = "lmdb"
 
     # Both on. This store holds the only copy of the database that survives
     # losing the TrueNAS box, so a power cut that loses the last acknowledged

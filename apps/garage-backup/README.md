@@ -23,8 +23,8 @@ rather than a URL.
 
 Same image and the same CLI as `../garage`, so that README's commands carry over
 with a different namespace. Three things differ, and each is argued in the
-manifest that does it: **sqlite** instead of LMDB because the metadata is on NFS
-(`app/configmap.yaml`), **TLS** in front of the S3 API (`app/statefulset.yaml`),
+manifest that does it: the metadata is on NFS with **fsync on**, and LMDB rather
+than Sqlite because of how Sqlite hangs there (`app/configmap.yaml`), **TLS** in front of the S3 API (`app/statefulset.yaml`),
 and **no web endpoint** at all.
 
 ## Before the first sync
@@ -139,7 +139,7 @@ kubectl -n garage-backup logs -f job/assets-mirror-now
 ```
 
 ⚠️ **Admin commands stall uploads here.** `bucket create` and `key create` write
-Garage's SQLite metadata over NFS, and while they ran, a WAL upload from Pilke
+Garage's metadata over NFS, and while they ran, a WAL upload from Pilke
 hung for about three minutes and was retried. Archiving caught up by itself, but
 run admin commands when nothing urgent is being written, and check
 `pg_stat_archiver` afterwards.

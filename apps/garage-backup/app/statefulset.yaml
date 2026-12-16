@@ -69,7 +69,7 @@ spec:
           # is bound to loopback where the kubelet cannot reach it. A liveness
           # probe on `/health` restarts the pod every two minutes before the
           # bootstrap can run.
-          # Five seconds, not the default one: `/health` waits on SQLite over NFS
+          # Five seconds, not the default one: `/health` waits on the metadata over NFS
           # and misses a one-second deadline while a backup is being written.
           readinessProbe:
             httpGet:
@@ -90,8 +90,8 @@ spec:
               readOnly: true
             - name: data
               mountPath: /var/lib/garage
-            # Sqlite's temporary files, which the read-only root filesystem
-            # would otherwise refuse: the daily metadata snapshot is one.
+            # Scratch files, which the read-only root filesystem would
+            # otherwise refuse.
             - name: tmp
               mountPath: /tmp
           securityContext:
