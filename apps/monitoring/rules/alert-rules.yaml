@@ -32,11 +32,20 @@ data:
             annotations:
               summary: "{{ $labels.namespace }}/{{ $labels.cluster }}: last base backup {{ $value | humanizeDuration }} ago"
 
+          # The WAL rules below apply only to instances that run the
+          # barman-cloud plugin, which is what each `and on (namespace, pod)
+          # barman_cloud_...` selects. The other CNPG clusters here have
+          # archive_mode on and nowhere to archive to, so their archiver
+          # statistics stand still by design.
+          #
           # archive_command failing. A single failure during a store restart is
           # retried within seconds; failures still accumulating after ten
           # minutes mean the object store is refusing or hanging.
           - alert: PostgresWalArchiveFailing
-            expr: increase(cnpg_pg_stat_archiver_failed_count[10m]) > 0
+            expr: |
+              increase(cnpg_pg_stat_archiver_failed_count[10m]) > 0
+                and on (namespace, pod)
+              barman_cloud_cloudnative_pg_io_last_available_backup_timestamp
             for: 10m
             labels:
               severity: critical
@@ -52,6 +61,8 @@ data:
               cnpg_pg_stat_archiver_seconds_since_last_archival > 900
                 and on (namespace, pod)
               rate(cnpg_collector_wal_bytes[15m]) > 0
+                and on (namespace, pod)
+              barman_cloud_cloudnative_pg_io_last_available_backup_timestamp
             for: 5m
             labels:
               severity: critical
@@ -62,7 +73,10 @@ data:
           # are kept on the data volume until archived, so a stuck archiver
           # fills the volume at the rate the database writes.
           - alert: PostgresWalPendingArchive
-            expr: cnpg_collector_pg_wal_archive_status{value="ready"} > 20
+            expr: |
+              cnpg_collector_pg_wal_archive_status{value="ready"} > 20
+                and on (namespace, pod)
+              barman_cloud_cloudnative_pg_io_last_available_backup_timestamp
             for: 15m
             labels:
               severity: warning
