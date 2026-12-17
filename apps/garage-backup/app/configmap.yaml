@@ -72,8 +72,9 @@ data:
     # serves objects without a signature, and nothing should ever read a
     # backup without one.
 
-    # On the pod address only because the kubelet's readiness probe reads
-    # `/health` here; every other admin endpoint wants `admin-token`, and the
-    # NetworkPolicy admits nothing to this port.
+    # On the pod address because the kubelet's readiness probe reads `/health`
+    # here and VictoriaMetrics scrapes `/metrics`, which answers without a token
+    # since no `metrics_token` is set. Every other admin endpoint wants
+    # `admin-token`, and the NetworkPolicy admits only the scraper to this port.
     [admin]
     api_bind_addr = "[::]:3903"

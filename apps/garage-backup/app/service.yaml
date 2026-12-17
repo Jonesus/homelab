@@ -4,7 +4,8 @@
 # change together or TLS verification fails.
 #
 # One port. Plain S3, RPC and the admin API are not published: the first two are
-# bound to loopback and the third is for the kubelet's probe.
+# bound to loopback and the third is for the kubelet's probe and the metrics
+# scrape, which reach the pod directly.
 apiVersion: v1
 kind: Service
 metadata:

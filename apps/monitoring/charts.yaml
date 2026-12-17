@@ -113,6 +113,35 @@ spec:
                     - source_labels: [__meta_kubernetes_pod_label_cnpg_io_instanceRole]
                       target_label: role
 
+                # Both Garage stores' admin port, which serves Prometheus
+                # metrics at /metrics. Neither garage.toml sets
+                # `metrics_token`, so the endpoint answers without one. The
+                # `admin` port name is set in both StatefulSets. This is what
+                # `GarageS3ServerErrors` reads: `/health`, and with it pod
+                # readiness, stays green while every write fails.
+                - job_name: garage
+                  kubernetes_sd_configs:
+                    - role: pod
+                      namespaces:
+                        names: [garage, garage-backup]
+                  relabel_configs:
+                    - source_labels: [__meta_kubernetes_pod_label_app]
+                      regex: garage|garage-backup
+                      action: keep
+                    - source_labels: [__meta_kubernetes_pod_container_port_name]
+                      regex: admin
+                      action: keep
+                    - source_labels: [__meta_kubernetes_namespace]
+                      target_label: namespace
+                    - source_labels: [__meta_kubernetes_pod_name]
+                      target_label: pod
+                  # The request-duration histograms are most of what Garage
+                  # exports and nothing here reads them.
+                  metric_relabel_configs:
+                    - source_labels: [__name__]
+                      regex: .+_duration_bucket
+                      action: drop
+
                 # The kubelet on each node, for PVC usage only. Everything else
                 # the kubelet exports is dropped at scrape time: it is thousands
                 # of series nothing here reads. The chart's ClusterRole grants

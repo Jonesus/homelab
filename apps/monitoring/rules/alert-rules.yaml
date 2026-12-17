@@ -124,6 +124,29 @@ data:
             annotations:
               summary: "{{ $labels.namespace }}/{{ $labels.statefulset }}: not ready for 10 minutes"
 
+          # Garage answering S3 requests with 5xx. Readiness cannot see this:
+          # with its metadata filesystem read-only, Garage still answers
+          # `/health` while every PUT gets 503 ("LMDB: Read-only file
+          # system"). Garage exports no counter for database errors, so the
+          # failed requests are the signal. Normal traffic produces 403 and
+          # 404, never 5xx. `ScrapeTargetDown` covers the scrape itself.
+          #
+          # A 5m window held for 5m fires only when errors keep arriving for
+          # at least five minutes; one burst leaves the window before `for`
+          # runs out. The WAL archiver retries about once a minute, so a
+          # store that refuses its writes is caught well within that.
+          #
+          # The counter series for a 5xx code appears with the first such
+          # error and resets when Garage restarts; `increase` counts a new
+          # series from zero, so neither hides the first errors.
+          - alert: GarageS3ServerErrors
+            expr: sum by (namespace, pod) (increase(api_s3_error_counter{job="garage", status_code=~"5.."}[5m])) > 0
+            for: 5m
+            labels:
+              severity: critical
+            annotations:
+              summary: "{{ $labels.namespace }}/{{ $labels.pod }}: {{ $value | humanize }} S3 requests failed with 5xx in 5 minutes; writes are likely being refused"
+
           # TCP connect to the QNAP's NFS port from the blackbox exporter.
           - alert: QnapNfsUnreachable
             expr: probe_success{probe="qnap-nfs"} == 0

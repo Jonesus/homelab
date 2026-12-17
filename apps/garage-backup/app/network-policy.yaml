@@ -1,5 +1,5 @@
 # Who may reach the backups: the Postgres pods that write and restore them, and
-# nothing else.
+# nothing else. VictoriaMetrics may read the metrics on the admin port.
 #
 # This store holds a complete copy of Pilke's database, so it is the second most
 # valuable thing in the cluster after the database itself, and its only lock
@@ -124,6 +124,34 @@ spec:
       ports:
         - protocol: TCP
           port: 3443
+---
+# Garage's metrics on the admin port, scraped by VictoriaMetrics in
+# `monitoring`. `GarageS3ServerErrors` reads nothing else; cut this and it goes
+# quiet, with only `ScrapeTargetDown` to say why. The other admin endpoints
+# still want `admin-token`.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: metrics-from-monitoring
+  namespace: garage-backup
+spec:
+  podSelector:
+    matchLabels:
+      app: garage-backup
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: vmsingle
+              app.kubernetes.io/instance: monitoring
+      ports:
+        - protocol: TCP
+          port: 3903
 ---
 # Pilke's hourly logical dump (`apps/pilke/app/db-dump.yaml`), into `pilke-dumps`.
 apiVersion: networking.k8s.io/v1
