@@ -54,6 +54,12 @@ spec:
           # start" for anything the rules below fire on.
           retentionPeriod: 30d
 
+          # Re-read the mounted scrape config every minute. Without it a
+          # committed scrape job reaches the ConfigMap and the file but not the
+          # running scraper until the pod restarts.
+          extraArgs:
+            promscrape.configCheckInterval: 1m
+
           persistentVolume:
             enabled: true
             # There is no default StorageClass in this cluster; a PVC without
