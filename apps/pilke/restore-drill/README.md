@@ -210,3 +210,4 @@ The same manifests restore production, with three differences.
 | Date (UTC) | Who | Target | Base backup | Restore took | Diff | Notes |
 |---|---|---|---|---|---|---|
 | 2026-10-31 17:45 | Claude Code, for Joonas | `drill-20261031T174454Z` (PITR) | `20261031T174211` | 95 s | empty, 61 counts | First drill, right after backups went live. `treffit` role and PostGIS checked. |
+| 2026-12-17 01:59 | Claude Code, for Joonas | `drill-20261217T015938Z` (PITR) | `20261217T015858` | 89 s | empty, 81 counts | Right after garage-backup's metadata moved onto the QNAP iSCSI LUN; the base backup was taken on the new metadata. `treffit` role and PostGIS checked. |
