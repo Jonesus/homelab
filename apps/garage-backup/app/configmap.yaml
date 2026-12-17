@@ -5,28 +5,21 @@ metadata:
   namespace: garage-backup
 data:
   garage.toml: |
-    # ⚠️ LMDB, NOT SQLITE: SQLITE HANGS ON THIS NFS CLIENT. Both directories are
-    # on an NFS export from the QNAP. Sqlite in WAL mode keeps its index in a
-    # memory-mapped `db.sqlite-shm` and takes and releases byte-range locks on
-    # it all the time. On these nodes' kernel, releasing such a lock while other
-    # threads write through the mapping can leave the thread in
-    # `nfs_iocounter_wait` for good (fcntl -> do_unlk, no RPC in flight). Garage
-    # opens many connections at once, so a start with real data wedges the
-    # store, on every node and with every mount option tried (4.0, 4.1, sync,
-    # local_lock=all, 4k rsize/wsize).
+    # ⚠️ METADATA ON BLOCK STORAGE, DATA ON NFS. The metadata is on an iSCSI LUN
+    # on the QNAP with ext4 on it (`meta-pv.yaml`); the data blocks stay on the
+    # NFS share (`data-pv.yaml`). Neither LMDB nor Sqlite is supported on NFS by
+    # its own documentation, and Sqlite proved it here: in WAL mode it takes and
+    # releases byte-range locks on the memory-mapped `db.sqlite-shm`, and on
+    # these nodes' kernel releasing one while other threads write through the
+    # mapping left threads in `nfs_iocounter_wait` for good (fcntl -> do_unlk,
+    # no RPC in flight). The store wedged on every node and with every mount
+    # option tried. Data blocks are files written once and read whole, which
+    # NFS serves well.
     #
-    # LMDB as Garage opens it writes with pwrite and fsync, not through the
-    # mapping (no MDB_WRITEMAP), and takes no byte-range lock after opening, so
-    # it never enters that path. Garage's warning that LMDB corrupts on an
-    # unclean shutdown is about `metadata_fsync = false`; with fsync on, a crash
-    # costs at most the last transaction (Garage sets MDB_NOMETASYNC). One
-    # process on one host is the only client, which is what LMDB needs on a
-    # network filesystem.
-    #
-    # `meta/db.sqlite` is the input `garage convert-db -a sqlite -b lmdb` was
-    # run on, with the pod stopped. It is frozen at that point; going back is
-    # the same command the other way round, also with the pod stopped.
-    metadata_dir = "/var/lib/garage/meta"
+    # Mounted beside `/var/lib/garage`, not over `/var/lib/garage/meta`, so the
+    # share's `meta/` stays visible: it is the pre-LUN metadata directory,
+    # frozen and unread, kept as the fallback.
+    metadata_dir = "/var/lib/garage-meta"
     data_dir = "/var/lib/garage/data"
     db_engine = "lmdb"
 
@@ -37,10 +30,21 @@ data:
     metadata_fsync = true
     data_fsync = true
 
-    # A copy of the metadata database beside it, once a day. With one node and
-    # one copy, a corrupted metadata database has no peer to rebuild from, and
-    # without the metadata the data blocks are unaddressable.
-    metadata_auto_snapshot_interval = "24h"
+    # ⚠️ SNAPSHOTS ON A DIFFERENT FILESYSTEM, EVERY 6 HOURS. Garage's docs warn
+    # that LMDB is prone to corruption after an unclean shutdown (a process kill
+    # or a power cut), with no exception for fsync on. With one node and one
+    # copy there is no peer to rebuild from, and without the metadata the data
+    # blocks are unaddressable, so a recent snapshot is the recovery path.
+    # Garage keeps the newest few here and deletes older ones; restoring one is
+    # in `../README.md`.
+    #
+    # On the NFS share rather than the LUN, so corruption of the LUN's ext4 or
+    # of LMDB cannot take the snapshots with it. Both are on the same QNAP RAID,
+    # so this guards against filesystem corruption, not losing the array. That
+    # is accepted: this store is the off-box copy of data whose primary is on
+    # the TrueNAS.
+    metadata_snapshots_dir = "/var/lib/garage/snapshots"
+    metadata_auto_snapshot_interval = "6h"
 
     # One node, one copy, for the reasons in `../../garage/app/configmap.yaml`.
     # Durability is the QNAP's RAID; the point of this store is that it is a

@@ -10,22 +10,24 @@ It exists because of where its volume is. This cluster has two NAS boxes:
 | | Address | What the cluster uses it for |
 |---|---|---|
 | **TrueNAS** | 192.168.1.111 (pool `ssdpool`)¹ | every dynamic volume: democratic-csi `iscsi` (the Pilke database, `../garage`, the telemetry stores, immich, paperless and miniflux Postgres), plus the NFS target of `../backup-photos` |
-| **QNAP TS-469 Pro** | 192.168.1.103 | NFS shares (`/photos`, `/cluster/calibre`, `/cluster/paperless`); its iSCSI LUNs were retired in 26db777 |
+| **QNAP TS-469 Pro** | 192.168.1.103 | NFS shares (`/photos`, `/cluster/calibre`, `/cluster/paperless`, `/cluster/pilke-backup`), and one iSCSI LUN, this store's metadata (`app/meta-pv.yaml`) |
 
 ¹ The address democratic-csi talks to is inside its sealed config, so .111 is the
 TrueNAS's NFS address from `../backup-photos` rather than something read from the
 iSCSI setup.
 
 The database is on the TrueNAS. This store's data is on an NFS export from the
-QNAP, so losing either box leaves one copy. Neither NAS offers an S3 endpoint of
+QNAP and its metadata on an iSCSI LUN on the same QNAP, so losing either box
+leaves one copy. Neither NAS offers an S3 endpoint of
 its own that anything here uses, which is why this is a Garage in the cluster
 rather than a URL.
 
 Same image and the same CLI as `../garage`, so that README's commands carry over
 with a different namespace. Three things differ, and each is argued in the
-manifest that does it: the metadata is on NFS with **fsync on**, and LMDB rather
-than Sqlite because of how Sqlite hangs there (`app/configmap.yaml`), **TLS** in
-front of the S3 API (`app/statefulset.yaml`), and **no web endpoint** at all.
+manifest that does it: the metadata is LMDB on an **iSCSI LUN**, with **fsync
+on** and snapshots every 6 hours to the NFS share (`app/configmap.yaml`),
+**TLS** in front of the S3 API (`app/statefulset.yaml`), and **no web
+endpoint** at all.
 
 ## Before the first sync
 
@@ -81,10 +83,10 @@ kubectl -n garage-backup get pods            # garage-backup-0 2/2 Running
 kubectl -n garage-backup get certificate     # garage-backup-tls Ready=True
 ```
 
-A pod stuck in `ContainerCreating` is the NFS mount: `kubectl -n garage-backup
-describe pod garage-backup-0` names the export it could not reach. A pod that
-starts and exits with a permission error on `/var/lib/garage/meta` is step 1's
-`chown`.
+A pod stuck in `ContainerCreating` is one of the two mounts: `kubectl -n
+garage-backup describe pod garage-backup-0` names the NFS export or the iSCSI
+target it could not reach. A pod that starts and exits with a permission error
+on `/var/lib/garage/data` is step 1's `chown`.
 
 ## Bootstrap, once
 
@@ -138,11 +140,63 @@ kubectl -n garage-backup create job --from=cronjob/assets-mirror assets-mirror-n
 kubectl -n garage-backup logs -f job/assets-mirror-now
 ```
 
-⚠️ **Admin commands stall uploads here.** `bucket create` and `key create` write
-Garage's metadata over NFS, and while they ran, a WAL upload from Pilke
-hung for about three minutes and was retried. Archiving caught up by itself, but
-run admin commands when nothing urgent is being written, and check
-`pg_stat_archiver` afterwards.
+Admin commands such as `bucket create` and `key create` write Garage's
+metadata while the archiver is writing too. Run them when nothing urgent is
+being written, and check `pg_stat_archiver` afterwards.
+
+## The metadata LUN
+
+`app/meta-pv.yaml` is the iSCSI target `iqn.2004-04.com.qnap:ts-469pro:iscsi.garage.d3a579`,
+LUN 0, on 192.168.1.103:3260, 100 GiB. The kubelet logs in with the nodes'
+iscsi-tools extension and formats it as ext4 on first mount. Garage mounts it at
+`/var/lib/garage-meta`, its `metadata_dir`.
+
+⚠️ **The target's ACL on the QNAP is the only thing stopping a second host
+from mounting it**, and ext4 mounted twice corrupts. In the QNAP's iSCSI
+settings, allow only the three nodes' initiators:
+
+```text
+iqn.2017-11.dev.talos:bb5d71489c72c6bc92b53bef5ac5f6f7   # tupu
+iqn.2017-11.dev.talos:29e59634d1e3830a076d04576e85c8bc   # hupu
+iqn.2017-11.dev.talos:f7914471496ea39b49047a8b29ba2f0b   # lupu
+```
+
+`meta/` on the NFS share is the metadata directory from before the LUN, frozen
+and not read by Garage. Pointing `metadata_dir` back at `/var/lib/garage/meta`
+would lose every object written since; a snapshot is the better way back.
+
+## Restoring the metadata from a snapshot
+
+Garage writes a snapshot of the metadata every 6 hours to `snapshots/<T>/` on
+the NFS share (`/var/lib/garage/snapshots` in the pod), where `<T>` is a UTC
+time such as `2026-12-17T01:52:49Z`. **A snapshot is one file,
+`snapshots/<T>/db.lmdb`**, while Garage opens a directory `db.lmdb/` holding
+`data.mdb`. The command on Garage's recovery page (`cp -r snapshots/<T>
+db.lmdb`) produces `db.lmdb/db.lmdb`; Garage then creates an empty `data.mdb`
+beside it, starts without complaint and accepts writes into an empty store
+(Garage issue #1592, v2.1 and later). The steps that work:
+
+1. Stop Garage: `replicas: 0` in `app/statefulset.yaml`, pushed, and wait until
+   `garage-backup-0` is gone. Use git, not `kubectl scale`, or Argo scales it
+   back.
+2. A throwaway pod as uid/gid 1000 mounting `garage-backup-meta` at `/new` and
+   `garage-backup-data` at `/old`. In it:
+
+   ```sh
+   cd /new
+   ls /old/snapshots/                 # pick <T>
+   mv db.lmdb db.lmdb.bak             # keeps the broken one, lock.mdb included
+   mkdir db.lmdb
+   cp /old/snapshots/<T>/db.lmdb db.lmdb/data.mdb
+   ```
+
+3. Delete the pod, set `replicas: 1`, push. The log should say it opened LMDB
+   at `/var/lib/garage-meta/db.lmdb`, `garage status` should show the same
+   node id, and `garage bucket list` the buckets.
+4. Everything written after `<T>` is gone from the metadata, and its blocks on
+   the share are orphaned. Take a fresh base backup of `pilke-postgres` and run
+   the photo mirror (above) so both are whole again. Delete `db.lmdb.bak` once
+   the store is trusted.
 
 ## What this is not
 

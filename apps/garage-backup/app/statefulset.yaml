@@ -3,9 +3,11 @@
 #
 # ⚠️ THE OTHER NAS IS THE WHOLE POINT. The database's volume is democratic-csi
 # `iscsi`, which is the TrueNAS box, and so is `../../garage`'s. This one's
-# volume is an NFS export from the QNAP (`data-pv.yaml`), so losing either box
-# leaves one copy. Moving this volume onto `iscsi` would keep every manifest
-# valid and quietly put the backups back on the disk they are backing up.
+# volumes are on the QNAP: an NFS export for the data (`data-pv.yaml`) and a
+# static iSCSI LUN for the metadata (`meta-pv.yaml`), so losing either box leaves
+# one copy. Moving either onto the `iscsi` StorageClass would keep every
+# manifest valid and quietly put the backups back on the disk they are backing
+# up.
 #
 # A separate Garage rather than a bucket on the existing one, for that reason:
 # Garage has no per-bucket placement, so a bucket on `../../garage` lands on the
@@ -19,7 +21,7 @@ metadata:
     app: garage-backup
 spec:
   serviceName: garage-backup
-  replicas: 0
+  replicas: 1
   selector:
     matchLabels:
       app: garage-backup
@@ -29,10 +31,11 @@ spec:
         app: garage-backup
     spec:
       securityContext:
-        # ⚠️ fsGroup does nothing to an NFS volume: the kubelet does not chown
+        # fsGroup makes the metadata LUN's ext4 root group-writable for gid
+        # 1000. ⚠️ It does nothing to the NFS volume: the kubelet does not chown
         # one. The export's directory has to be writable by uid 1000 on the QNAP
         # side, and a pod that cannot write it fails at startup with a
-        # permission error on `/var/lib/garage/meta`.
+        # permission error on `/var/lib/garage/data`.
         fsGroup: 1000
         runAsNonRoot: true
         runAsUser: 1000
@@ -69,8 +72,8 @@ spec:
           # is bound to loopback where the kubelet cannot reach it. A liveness
           # probe on `/health` restarts the pod every two minutes before the
           # bootstrap can run.
-          # Five seconds, not the default one: `/health` waits on the metadata over NFS
-          # and misses a one-second deadline while a backup is being written.
+          # Five seconds, not the default one: `/health` waits on the metadata,
+          # which is busy with fsynced writes while a backup is being written.
           readinessProbe:
             httpGet:
               path: /health
@@ -88,8 +91,13 @@ spec:
               mountPath: /etc/garage.toml
               subPath: garage.toml
               readOnly: true
+            # Data blocks and metadata snapshots, on the NFS share.
             - name: data
               mountPath: /var/lib/garage
+            # The metadata, on the iSCSI LUN. Beside the share rather than over
+            # its `meta/`, which stays visible as the pre-LUN fallback.
+            - name: meta
+              mountPath: /var/lib/garage-meta
             # Scratch files, which the read-only root filesystem would
             # otherwise refuse.
             - name: tmp
@@ -172,5 +180,8 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: garage-backup-data
+        - name: meta
+          persistentVolumeClaim:
+            claimName: garage-backup-meta
         - name: tmp
           emptyDir: {}

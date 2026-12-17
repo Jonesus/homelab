@@ -8,10 +8,13 @@
 # pod sits in ContainerCreating with a mount error in its events.
 # `../README.md` has the steps.
 #
-# NFS rather than an iSCSI LUN on the same NAS, although Garage's metadata would
-# rather be on a block device: the QNAP's LUNs were retired in 26db777 and NFS is
-# what this cluster still uses it for. The metadata engine in `configmap.yaml`
-# is chosen for this.
+# Garage's data blocks and its metadata snapshots live here, the live metadata
+# does not: that is on an iSCSI LUN on the same QNAP (`meta-pv.yaml`), because
+# neither metadata engine is supported on NFS (`configmap.yaml`). Data blocks
+# are files written once and read whole, which NFS serves well.
+#
+# `meta/` here is the metadata directory from before the LUN, frozen and unread
+# by Garage, kept as the fallback.
 apiVersion: v1
 kind: PersistentVolume
 metadata:
