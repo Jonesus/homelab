@@ -27,4 +27,4 @@ spec:
     fsType: ext4
     readOnly: false
   capacity:
-    storage: 10Gi
+    storage: 100Gi

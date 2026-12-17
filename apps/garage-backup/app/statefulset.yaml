@@ -19,7 +19,7 @@ metadata:
     app: garage-backup
 spec:
   serviceName: garage-backup
-  replicas: 1
+  replicas: 0
   selector:
     matchLabels:
       app: garage-backup
