@@ -6,6 +6,8 @@ resources:
   - certificate.yaml
   - data-pv.yaml
   - data-pvc.yaml
+  - meta-pv.yaml
+  - meta-pvc.yaml
   - statefulset.yaml
   - service.yaml
   - network-policy.yaml

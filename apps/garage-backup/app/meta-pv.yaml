@@ -1,0 +1,30 @@
+# Garage's metadata, on an iSCSI LUN on the QNAP (192.168.1.103), the same box
+# as `data-pv.yaml`. A block device with ext4 on it, because neither of Garage's
+# metadata engines is supported on NFS; `configmap.yaml` has the reasoning.
+#
+# A static PV with the in-tree `iscsi` plugin: the QNAP has no CSI driver, and
+# the Talos nodes carry the iscsi-tools extension the kubelet logs in with.
+# The kubelet formats the LUN as ext4 on first mount if it is blank.
+#
+# ⚠️ THE LUN'S ACL ON THE QNAP IS THE ONLY GUARD against a second initiator.
+# ext4 is not a cluster filesystem, so two hosts mounting it at once corrupt it.
+# ReadWriteOnce plus one replica keeps the cluster to one mount; the target
+# should admit only the three nodes' initiator IQNs.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: garage-backup-meta
+spec:
+  accessModes:
+    - ReadWriteOnce
+  # Retain, so pruning these objects never wipes the metadata, without which
+  # the data blocks on the share are unaddressable.
+  persistentVolumeReclaimPolicy: Retain
+  iscsi:
+    targetPortal: 192.168.1.103:3260
+    iqn: iqn.2004-04.com.qnap:ts-469pro:iscsi.garage.d3a579
+    lun: 0
+    fsType: ext4
+    readOnly: false
+  capacity:
+    storage: 10Gi
