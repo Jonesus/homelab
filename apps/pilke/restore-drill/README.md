@@ -211,3 +211,4 @@ The same manifests restore production, with three differences.
 |---|---|---|---|---|---|---|
 | 2026-10-31 17:45 | Claude Code, for Joonas | `drill-20261031T174454Z` (PITR) | `20261031T174211` | 95 s | empty, 61 counts | First drill, right after backups went live. `treffit` role and PostGIS checked. |
 | 2026-12-17 01:59 | Claude Code, for Joonas | `drill-20261217T015938Z` (PITR) | `20261217T015858` | 89 s | empty, 81 counts | Right after garage-backup's metadata moved onto the QNAP iSCSI LUN; the base backup was taken on the new metadata. `treffit` role and PostGIS checked. |
+| 2026-12-17 06:24 | Claude Code, for Joonas | `drill-20261217T062446Z` (PITR) | `20261217T015858` | 175 s | empty, 81 counts | After garage-backup's metadata LUN went read-only at 04:55 and was repaired in place. The base backup is from before the outage, so the replay crossed the WAL archived late (04:30 to 06:23). `treffit` role and PostGIS checked. |
