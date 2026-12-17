@@ -1,7 +1,7 @@
 # Cluster-wide metrics for the backups and the stores they land in, in the
 # `monitoring` namespace: VictoriaMetrics with its built-in scraper,
-# kube-state-metrics, a blackbox exporter and one vmalert. The rules are in
-# `rules/alert-rules.yaml`.
+# kube-state-metrics, a blackbox exporter, one vmalert, and a VictoriaLogs for
+# the network devices' syslog. The rules are in `rules/alert-rules.yaml`.
 #
 # Notifications go through the Alertmanager that the pilke telemetry stack
 # already runs (`../pilke/observability-charts.yaml`), which posts to the Home
@@ -360,6 +360,84 @@ spec:
           enabled: false
 
         serviceMonitor:
+          enabled: false
+
+  syncPolicy:
+    automated:
+      prune: true
+    syncOptions:
+      - CreateNamespace=true
+
+---
+# ---------------------------------------------------------------------------
+# VictoriaLogs for the home network devices: the router and switch send syslog
+# to it (`homenet/mikrotik/logging.tf` in ~/code/kube). Service
+# `vlsingle-monitoring:9428` for queries; syslog arrives on UDP 514 at
+# 192.168.1.213 through `rules/syslog-service.yaml`.
+#
+# Separate from the pilke VictoriaLogs on purpose: that store's retention is a
+# number the pilke privacy policy publishes and its contents are app users'
+# data. Network logs carry LAN hostnames and MAC addresses and belong to
+# neither promise.
+# ---------------------------------------------------------------------------
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring-victoria-logs
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    namespace: monitoring
+    server: https://kubernetes.default.svc
+  project: apps
+  source:
+    chart: victoria-logs-single
+    repoURL: https://victoriametrics.github.io/helm-charts/
+    # The version the pilke store runs.
+    targetRevision: 0.13.9
+    helm:
+      # Renders `vlsingle-monitoring`.
+      releaseName: monitoring
+      valuesObject:
+        useLegacyNaming: false
+
+        server:
+          # The devices keep their own logs in RAM only and lose them on
+          # reboot or once the buffer wraps; this is the history.
+          retentionPeriod: 90d
+
+          extraArgs:
+            # The chart adds the matching container and Service port. 5514
+            # because the container does not run as root; the LoadBalancer
+            # maps 514 onto it.
+            syslog.listenAddr.udp: ":5514"
+            # For messages whose timestamp carries no offset.
+            syslog.timezone: Europe/Helsinki
+
+          persistentVolume:
+            enabled: true
+            # No default StorageClass in this cluster.
+            storageClassName: iscsi
+            size: 5Gi
+
+          resources:
+            requests:
+              cpu: 20m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+
+          serviceMonitor:
+            enabled: false
+          vmServiceScrape:
+            enabled: false
+
+        vector:
+          enabled: false
+        dashboards:
           enabled: false
 
   syncPolicy:

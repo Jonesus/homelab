@@ -1,6 +1,6 @@
-# The plain manifests of the monitoring stack: the vmalert rules. The four Helm
-# charts are separate Applications in `charts.yaml`, because a chart and a
-# kustomize directory cannot be one Argo source.
+# The plain manifests of the monitoring stack: the vmalert rules and the syslog
+# LoadBalancer. The Helm charts are separate Applications in `charts.yaml`,
+# because a chart and a kustomize directory cannot be one Argo source.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

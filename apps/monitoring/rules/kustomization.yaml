@@ -4,5 +4,7 @@ kind: Kustomization
 resources:
   # Read by vmalert-monitoring, which re-reads it every minute.
   - alert-rules.yaml
+  # The address the router and switch send syslog to.
+  - syslog-service.yaml
 
 namespace: monitoring

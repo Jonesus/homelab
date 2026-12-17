@@ -1,0 +1,24 @@
+# Syslog from the home network devices into `vlsingle-monitoring` (see
+# `../charts.yaml`). Its own LoadBalancer because the chart's Service is
+# ClusterIP and the devices sit outside the cluster.
+#
+# `externalTrafficPolicy: Local` keeps the sender's address, so VictoriaLogs'
+# `remote_ip` field says which device a line came from; MetalLB then announces
+# the address from the node running the pod.
+apiVersion: v1
+kind: Service
+metadata:
+  name: vlsingle-monitoring-syslog
+  annotations:
+    metallb.universe.tf/loadBalancerIPs: "192.168.1.213"
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  selector:
+    app.kubernetes.io/instance: monitoring
+    app.kubernetes.io/name: victoria-logs-single
+  ports:
+    - name: syslog-udp
+      protocol: UDP
+      port: 514
+      targetPort: 5514
