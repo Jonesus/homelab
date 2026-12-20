@@ -1,4 +1,4 @@
-# The five rules. This file is the answer to "a log nobody watches".
+# The rules. This file is the answer to "a log nobody watches".
 #
 # ⚠️ TWO ConfigMaps, ONE PER STORE, AND THE SPLIT IS NOT COSMETIC. vmalert takes
 # a single `-datasource.url`, so there are two vmalert Deployments: one pointed
@@ -136,43 +136,82 @@ data:
   # the line as written, and everything the backend's JSON formatter emits
   # (`logger`, `level`, `trace_id`) is an ordinary field.
   #
-  # ⚠️ BOTH RULES BELOW DEPEND ON A LOG LINE PHASE 1 HAS TO EMIT. The safety
-  # report line exists today; the abandoned-push line does not — abandonment is
-  # a column change in `notifications.receipts`, not a log. The rule and the
-  # line are one contract and they land together, or this file describes an
-  # alert that cannot fire.
+  # ⚠️ EVERY RULE BELOW MATCHES A SENTENCE treffit-backend WRITES. The rule
+  # and the line are one contract (treffit-backend docs/observability.md §6):
+  # reword the line and the rule goes quiet without an error.
   # =========================================================================
   logs.yaml: |
     groups:
       # ---------------------------------------------------------------------
-      - name: pilke-safety-reports
+      - name: pilke-admin-alerts
         type: vlogs
         # One minute. A person reported feeling unsafe; the interval is the
         # window and the window is how late the phone can be.
         interval: 1m
         rules:
-          # `LoggingAdminAlertBackend` writes `ADMIN ALERT (<kind>) ...` at
-          # warning level, and that prefix is the whole match — the line
-          # deliberately says that words were written rather than quoting them,
-          # so there is nothing sensitive in what is matched or in what this
-          # alert carries.
+          # Both admin alert backends write `ADMIN ALERT (<kind>) <summary>` at
+          # warning level: `LoggingAdminAlertBackend` as its whole job,
+          # `PostStackAdminAlertBackend` after the mail to turvallisuus@ goes.
+          # So every staff alert — safety, reports, no-shows, login blocks,
+          # identity — reaches the phone as well as the mailbox, one series per
+          # kind. The line says that words were written rather than quoting
+          # them, so there is nothing sensitive in what is matched or carried.
           #
-          # ⚠️ This does not make `reaches_an_admin` true. That flag is what
-          # entitles the app's copy to stop short of promising a person reads a
-          # report, and it stays False until treffit-backend#22 lands a real
-          # backend. This rule makes the report visible; it does not make the
-          # promise keepable.
-          - alert: PilkeSafetyReport
-            expr: '_msg:"ADMIN ALERT" | stats count() as reports | filter reports:>0'
+          # `[TEST]` is the prefix `testers.hooks.mark_alert` puts on an alert
+          # about a tester's date, so testing the safety route does not page.
+          - alert: PilkeAdminAlert
+            expr: '_msg:"ADMIN ALERT" -_msg:"[TEST]" | extract "ADMIN ALERT (<kind>)" | stats by (kind) count() as alerts | filter alerts:>0'
             labels:
               severity: critical
             annotations:
-              summary: "{{ $value }} admin alert(s) raised in the last minute"
+              summary: "Pilke admin alert: {{ $labels.kind }} ({{ $value }})"
               description: >-
-                A safety report or another admin alert. The words are in the
-                database and deliberately not in the log line: open the row in
-                https://pilke.internal/admin/ rather than looking for detail
-                here.
+                The mail to turvallisuus@pilke.app (contact@ for feedback and
+                venue sources) has the whole alert. `identity` is an identity
+                verification that ended failed, cancelled or expired, or one of
+                the provider alerts. Rows are in https://pilke.internal/admin/.
+
+      # ---------------------------------------------------------------------
+      - name: pilke-sms
+        type: vlogs
+        interval: 5m
+        rules:
+          # Every SMS caller logs a failed send as `SMS not sent (<purpose>)`
+          # at error: a login code, a safety alert to someone's contact, the
+          # phone-changed notice. A login code nobody receives is a person who
+          # cannot sign in, so this is critical. It sees only what seven.io
+          # refused or never answered; a text it accepted and the operator then
+          # failed to deliver is not reported back to us.
+          - alert: PilkeSmsNotSent
+            expr: '_msg:"SMS not sent" | extract "SMS not sent (<purpose>)" | stats by (purpose) count() as failures | filter failures:>0'
+            labels:
+              severity: critical
+            annotations:
+              summary: "Pilke SMS not sent: {{ $labels.purpose }} ({{ $value }})"
+              description: >-
+                seven.io refused or could not be reached; the log line carries
+                its answer. Check the balance (GET /api/balance) and the key
+                before anything else.
+
+      # ---------------------------------------------------------------------
+      - name: pilke-backend-errors
+        type: vlogs
+        interval: 5m
+        rules:
+          # Anything any pilke process logged at error: a background task that
+          # raised (`django_tasks ... state=FAILED`, labelled with the task), an
+          # admin alert that could not be sent, a venue missing its copy.
+          # `django.request` is left out because a 5xx is
+          # PilkeApiServerErrors's, and SMS lines because they have their own.
+          - alert: PilkeBackendError
+            expr: 'level:(ERROR OR CRITICAL) -_msg:"SMS not sent" -logger:="django.request" | extract "path=<task> state" | stats by (logger, task) count() as errors | filter errors:>0'
+            labels:
+              severity: warning
+            annotations:
+              summary: "Pilke backend error: {{ $labels.logger }} {{ $labels.task }} ({{ $value }})"
+              description: >-
+                Open VictoriaLogs in Grafana with `level:ERROR` for the line and
+                its traceback.
 
       # ---------------------------------------------------------------------
       - name: pilke-push-delivery
