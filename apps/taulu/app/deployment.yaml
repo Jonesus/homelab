@@ -20,7 +20,7 @@ spec:
       securityContext:
         fsGroup: 1000
       containers:
-        - image: ghcr.io/jonesus/taulu-api:sha-eca3eb7
+        - image: ghcr.io/jonesus/taulu-api:sha-893daeb
           name: taulu
           envFrom:
             - secretRef:
