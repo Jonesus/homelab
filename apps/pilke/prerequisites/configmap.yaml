@@ -164,13 +164,22 @@ data:
   # `SEVEN_BASE_URL` stays unset: seven.io runs one platform, so there is no wrong
   # host to pick.
   #
-  # `GATEWAYAPI_TOKEN` and its settings stay available, so reaching for the other
-  # provider is naming `GatewayApiSmsBackend` here and nothing else.
+  # GatewayAPI is the provider in use: the `PilkeApp` sender ID is registered for
+  # Finland there, so handsets show the name rather than `Tuntematon`. Sender IDs
+  # are case-sensitive and must match the registration exactly. GatewayAPI routes
+  # by network itself, so there is no MNP setting, and `GATEWAYAPI_BASE_URL` stays
+  # unset because the account is on the EU platform, which is the default.
+  #
+  # ⚠️ Its credit is prepaid too, and the backend does not read GatewayAPI's
+  # balance: the low-credit warning lives in GatewayAPI's own dashboard.
+  #
+  # The seven.io settings stay, so going back is naming `SevenSmsBackend` again.
   #
   # ⚠️ This is a per-environment choice. Every Maestro flow authenticates by
   # reading the code out of the login response, so this host is one the e2e suite
   # cannot drive. Local and CI keep `RecordingSmsBackend`.
-  SMS_BACKEND: "treffit_backend.notifications.sms.SevenSmsBackend"
+  SMS_BACKEND: "treffit_backend.notifications.sms.GatewayApiSmsBackend"
+  GATEWAYAPI_SENDER: "PilkeApp"
   SEVEN_SENDER: "Pilke"
 
   # --- The accounts Google and Apple review the app on ---------------------
