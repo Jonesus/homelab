@@ -5,20 +5,17 @@ metadata:
   namespace: homeassistant
 data:
   mosquitto.conf: |
-    # Clients with credentials are checked against the password file. Anonymous
-    # clients are still let in while the clients move over to credentials.
+    # Every client has its own user (password_file, from the mosquitto-passwd
+    # sealed secret) except the Samsung Frame TV's Vetro, whose MQTT settings
+    # can only be changed from its dashboard after pairing at the TV. Anonymous
+    # clients are still let in for it, but the ACL lets them at the TV's own
+    # topics only. Once Vetro logs in as `vetro`, set allow_anonymous false.
     allow_anonymous true
     password_file /mosquitto/auth/passwd
+    acl_file /mosquitto/auth/acl
     persistence true
     persistence_location /mosquitto/data/
     log_dest stdout
-    # Temporary: shows what each client subscribes to, for writing the ACL.
-    log_type error
-    log_type warning
-    log_type notice
-    log_type information
-    log_type subscribe
-    log_type unsubscribe
 
     # Plain MQTT without TLS, despite the port number (8883 is usually MQTT
     # over TLS). Clients connect here without TLS.
@@ -28,3 +25,33 @@ data:
     # WS Listener
     listener 9001
     protocol websockets
+  acl: |
+    # Lines before the first `user` apply to anonymous clients: only the Vetro
+    # TV (192.168.1.150) connects that way.
+    topic readwrite vetro/vetro-9e204709d6f6be3bbd8ebfea/#
+    topic readwrite homeassistant/+/vetro-9e204709d6f6be3bbd8ebfea/#
+    topic read homeassistant/status
+
+    user homeassistant
+    topic readwrite #
+
+    user zigbee2mqtt
+    topic readwrite zigbee2mqtt/#
+    topic readwrite homeassistant/#
+    topic read hass/status
+
+    user hcpy
+    topic readwrite homeconnect/#
+    topic readwrite homeassistant/#
+
+    user rethink
+    topic readwrite rethink/#
+    topic readwrite homeassistant/#
+
+    user valetudo
+    topic readwrite valetudo/#
+    topic readwrite homeassistant/#
+
+    user vetro
+    topic readwrite vetro/#
+    topic readwrite homeassistant/#
