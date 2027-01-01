@@ -86,7 +86,7 @@ spec:
               # `helm` (the default) mints new certificates on every render,
               # which Argo CD would show as a permanent diff.
               method: cronJob
-  # Not automated: Cilium was installed by hand during the Flannel migration
-  # and adopted here afterwards. Sync manually after reviewing the diff; a bad
-  # CNI change takes down every pod, so it should not roll out unattended.
-  syncPolicy: {}
+  # No syncPolicy, so no automated sync: sync by hand after reviewing the diff.
+  # A bad CNI change takes down every pod, so it should not roll out
+  # unattended. (An empty `syncPolicy: {}` is dropped by the API server and
+  # shows as a permanent diff on the `infrastructure` app.)
