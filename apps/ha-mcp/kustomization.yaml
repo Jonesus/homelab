@@ -6,3 +6,4 @@ resources:
   - service.yaml
   - ingress-internal.yaml
   - token.sealed.yaml
+  - secret-path.sealed.yaml

@@ -16,7 +16,12 @@ spec:
       containers:
         - name: ha-mcp
           image: ghcr.io/homeassistant-ai/ha-mcp:7.3.0
-          command: ["fastmcp", "run", "fastmcp-http.json"]
+          # ha-mcp-web instead of `fastmcp run fastmcp-http.json`: it reads
+          # MCP_SECRET_PATH and serves MCP only under that path. ha-mcp has
+          # no bearer-token option; the unguessable path is its built-in
+          # auth for the plain HTTP transport. Clients use
+          # https://ha-mcp.internal/<secret path>.
+          command: ["ha-mcp-web"]
           ports:
             - name: http
               containerPort: 8086
@@ -28,10 +33,19 @@ spec:
                 secretKeyRef:
                   name: ha-mcp-token
                   key: token
+            - name: MCP_PORT
+              value: "8086"
+            - name: MCP_SECRET_PATH
+              valueFrom:
+                secretKeyRef:
+                  name: ha-mcp-secret-path
+                  key: path
+            # No raw file access or YAML config editing on /config: the
+            # server has no per-user auth and HA's config holds secrets.
             - name: HAMCP_ENABLE_FILESYSTEM_TOOLS
-              value: "true"
+              value: "false"
             - name: ENABLE_YAML_CONFIG_EDITING
-              value: "true"
+              value: "false"
           resources:
             requests:
               cpu: 50m
