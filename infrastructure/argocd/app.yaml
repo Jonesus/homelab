@@ -19,3 +19,12 @@ spec:
       prune: true
     syncOptions:
       - ServerSideApply=true
+      # Only so managedNamespaceMetadata applies: the namespace predates this
+      # Application (install-argo.bash) and is adopted, never deleted with it.
+      - CreateNamespace=true
+    # Every pod here meets the restricted Pod Security level (2027-01-01).
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/audit: restricted
+        pod-security.kubernetes.io/warn: restricted
