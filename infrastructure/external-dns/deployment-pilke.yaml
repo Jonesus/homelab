@@ -14,6 +14,11 @@
 # `--default-targets=boiss.it` for the same reason as the other one:
 # `api.pilke.app` becomes a CNAME onto the single A record the DDNS CronJob keeps
 # current, so a new home IP is one update rather than one per hostname.
+#
+# Version, `--force-default-targets`, the TXT prefix and the sync/cache tuning
+# are all as in deployment.yaml; see the notes there. This zone also holds mail
+# (Migadu), DKIM and GitHub Pages records: none has an `extdns-*` owner record,
+# so `--policy=sync` leaves them alone.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -34,13 +39,21 @@ spec:
       serviceAccountName: external-dns
       containers:
         - name: external-dns
-          image: registry.k8s.io/external-dns/external-dns:v0.16.1
+          image: registry.k8s.io/external-dns/external-dns:v0.22.0
           args:
             - --source=ingress
             - --domain-filter=pilke.app
             - --provider=gandi
-            - --txt-owner-id=external-dns-pilke
+            - --policy=sync
+            - --registry=txt
+            - --txt-owner-id=homelab-pilke
+            - --txt-prefix=extdns-%{record_type}-
             - --default-targets=boiss.it
+            - --force-default-targets
+            - --events
+            - --interval=10m
+            - --min-event-sync-interval=30s
+            - --provider-cache-time=1h
           envFrom:
             - secretRef:
                 name: gandi-pilke-pat

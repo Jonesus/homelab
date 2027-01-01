@@ -1,3 +1,27 @@
+# external-dns for `boiss.it`: every Ingress host under it becomes a CNAME onto
+# `boiss.it`, the single A record the DDNS CronJob keeps current.
+#
+# ⚠️ v0.22.0 is the last release with the in-tree Gandi provider (removed in
+# v0.23.0, no maintained webhook replacement yet). Moving past it means moving
+# the zones or writing/adopting a Gandi webhook provider.
+#
+# Ownership: `--registry=txt` with a per-instance owner id. The registry records
+# sit next to the CNAME (`extdns-cname-jelly` for `jelly`), never on the same
+# name: Gandi refuses a TXT beside a CNAME. Records without one of these are not
+# external-dns's and are never touched, so `--policy=sync` only ever deletes
+# hostnames it created itself (or was given, see the adoption note below).
+# Adopted 2027-01-02 by creating the TXT records for the hosts that existed then.
+#
+# `--force-default-targets`: since v0.18.0 the Ingress status address
+# (192.168.1.208, the LAN ingress IP) wins over `--default-targets`. Without this
+# flag every CNAME would be replaced with an A record to a private address.
+#
+# Resilience: the Gandi provider treats every API error as fatal (a 502 from
+# api.gandi.net exits the process; none are "soft" errors that the loop retries).
+# So keep API calls rare: the record list is cached for an hour
+# (`--provider-cache-time`, reset whenever changes are applied), the periodic
+# sync runs every 10 minutes, and `--events` still reacts to Ingress changes
+# within 30s. A rare 502 is then a restart, not a crash loop.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -18,23 +42,31 @@ spec:
       serviceAccountName: external-dns
       containers:
         - name: external-dns
-          image: registry.k8s.io/external-dns/external-dns:v0.16.1
+          image: registry.k8s.io/external-dns/external-dns:v0.22.0
           args:
             - --source=ingress
             - --domain-filter=boiss.it
             - --provider=gandi
-            - --txt-owner-id=external-dns
+            - --policy=sync
+            - --registry=txt
+            - --txt-owner-id=homelab-boiss
+            - --txt-prefix=extdns-%{record_type}-
             - --default-targets=boiss.it
+            - --force-default-targets
+            - --events
+            - --interval=10m
+            - --min-event-sync-interval=30s
+            - --provider-cache-time=1h
           envFrom:
             - secretRef:
                 name: gandi-pat
           resources:
             requests:
               cpu: 10m
-              memory: 50Mi
+              memory: 64Mi
             limits:
               cpu: 200m
-              memory: 50Mi
+              memory: 128Mi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
