@@ -34,6 +34,24 @@ spec:
             - name: calibre-data
               mountPath: /books
               subPath: library
+          # Every request reads app.db (the anonymous user is loaded from it), so /login
+          # fails with 500 when the SQLite handle on NFS goes bad, e.g. after the NFS
+          # server loses its state ("state recovery failed ... error = -116"). The open
+          # file never recovers; only a restart does.
+          startupProbe:
+            # The universal-calibre mod apt-installs on every start: allow 15 minutes.
+            httpGet:
+              path: /login
+              port: 8083
+            periodSeconds: 10
+            failureThreshold: 90
+          livenessProbe:
+            httpGet:
+              path: /login
+              port: 8083
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
           resources:
             requests:
               cpu: 10m
