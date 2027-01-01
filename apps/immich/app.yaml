@@ -50,7 +50,22 @@ spec:
               facialRecognition:
                 maxDistance: 0.4
 
+        # Still root: the library on the NAS (/photos) is root-owned 0755 and shared,
+        # so a non-root server cannot write uploads or thumbnails there, and it is too
+        # big to chown. As the owner it needs no capabilities, though.
         server:
+          controllers:
+            main:
+              pod:
+                securityContext:
+                  seccompProfile:
+                    type: RuntimeDefault
+              containers:
+                main:
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    capabilities:
+                      drop: [ALL]
           ingress:
             main:
               enabled: true
@@ -85,7 +100,33 @@ spec:
                     - immich-bursty
                 topologyKey: "kubernetes.io/hostname"
 
+        # Non-root: it only writes its model cache, an emptyDir, and /tmp.
         machine-learning:
+          controllers:
+            main:
+              pod:
+                securityContext:
+                  runAsNonRoot: true
+                  runAsUser: 1000
+                  runAsGroup: 1000
+                  fsGroup: 1000
+                  seccompProfile:
+                    type: RuntimeDefault
+              containers:
+                main:
+                  env:
+                    HOME: /cache
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    readOnlyRootFilesystem: true
+                    capabilities:
+                      drop: [ALL]
+          persistence:
+            tmp:
+              enabled: true
+              type: emptyDir
+              globalMounts:
+                - path: /tmp
           podLabels:
             app: immich-bursty
           affinity:
