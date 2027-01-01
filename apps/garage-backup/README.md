@@ -161,6 +161,33 @@ iqn.2017-11.dev.talos:29e59634d1e3830a076d04576e85c8bc   # hupu
 iqn.2017-11.dev.talos:f7914471496ea39b49047a8b29ba2f0b   # lupu
 ```
 
+### When the QNAP stalls
+
+This has happened twice (2026-12-17 04:55 UTC, about 4 minutes; 2027-01-01
+about 06:30 UTC, about 6 minutes). If the iSCSI session is down for longer than
+its `recovery_tmo`, the kernel fails I/O to the LUN, ext4 remounts itself
+read-only, and from then on Garage answers every write with **503 "Could not
+reach quorum of 1 … LMDB: Read-only file system (os error 30)"**. It is not a
+quorum or replication problem. `/health` keeps answering, so the pod stays
+Ready. The WAL archive, `pilke-db-dump` and the photo mirror all fail, and
+`GarageS3ServerErrors`, `PostgresWalArchiveFailing` and `BackupJobFailed` fire.
+
+`infrastructure/iscsi-recovery-tmo` raises `recovery_tmo` from 120 s to 600 s on
+every session, so a stall shorter than ten minutes now pauses I/O instead of
+failing it. A longer stall still ends in a read-only filesystem, and recovery
+is manual:
+
+1. `kubectl -n garage-backup delete pod garage-backup-0`. The remount clears the
+   read-only state. Writes accepted before the stall are in the LMDB, and the
+   archiver resends the WAL that was refused.
+2. Check the filesystem's error record from a privileged pod on that node:
+   `cat /sys/fs/ext4/<dev>/errors_count`, where `<dev>` is the `sd*` whose
+   `/sys/block/<dev>/device/vendor` is `QNAP`. If it is not 0, repeat
+   what `03354e3` and `c982e5c` did: `replicas: 0`, e2fsck from a throwaway
+   pod, then `replicas: 1`.
+3. `garage status`, then a manual `pilke-db-dump` run. Check
+   `pg_stat_archiver` too.
+
 `meta/` on the NFS share is the metadata directory from before the LUN, frozen
 and not read by Garage. Pointing `metadata_dir` back at `/var/lib/garage/meta`
 would lose every object written since; a snapshot is the better way back.
