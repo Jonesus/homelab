@@ -33,11 +33,19 @@ spec:
               value: "true"
             - name: SIGNUPS_ALLOWED
               value: "false"
+            - name: ROCKET_PORT
+              value: "8080"
           securityContext:
-            privileged: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
           volumeMounts:
             - mountPath: "/data"
               name: vaultwarden-storage
+            - name: tmp
+              mountPath: /tmp
           resources:
             limits:
               cpu: 100m
@@ -48,14 +56,30 @@ spec:
           livenessProbe:
             httpGet:
               path: /index.html
-              port: 80
+              port: 8080
               scheme: HTTP
             initialDelaySeconds: 60
             timeoutSeconds: 5
             periodSeconds: 10
             successThreshold: 1
             failureThreshold: 6
+          ports:
+            - name: http
+              containerPort: 8080
       volumes:
         - name: vaultwarden-storage
           persistentVolumeClaim:
             claimName: vaultwarden-data-pvc
+        - name: tmp
+          emptyDir: {}
+      securityContext:
+        # Non-root. The data written as root before this is made group-writable by
+        # fsGroup once (OnRootMismatch); new files belong to 1000. Rocket cannot bind
+        # port 80 without root, so it listens on 8080 and the Service maps 80 to it.
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
