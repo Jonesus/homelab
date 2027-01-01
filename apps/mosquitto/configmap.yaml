@@ -6,11 +6,8 @@ metadata:
 data:
   mosquitto.conf: |
     # Every client has its own user (password_file, from the mosquitto-passwd
-    # sealed secret) except the Samsung Frame TV's Vetro, whose MQTT settings
-    # can only be changed from its dashboard after pairing at the TV. Anonymous
-    # clients are still let in for it, but the ACL lets them at the TV's own
-    # topics only. Once Vetro logs in as `vetro`, set allow_anonymous false.
-    allow_anonymous true
+    # sealed secret); anonymous connections are refused.
+    allow_anonymous false
     password_file /mosquitto/auth/passwd
     acl_file /mosquitto/auth/acl
     persistence true
@@ -26,12 +23,6 @@ data:
     listener 9001
     protocol websockets
   acl: |
-    # Lines before the first `user` apply to anonymous clients: only the Vetro
-    # TV (192.168.1.150) connects that way.
-    topic readwrite vetro/vetro-9e204709d6f6be3bbd8ebfea/#
-    topic readwrite homeassistant/+/vetro-9e204709d6f6be3bbd8ebfea/#
-    topic read homeassistant/status
-
     user homeassistant
     topic readwrite #
 
