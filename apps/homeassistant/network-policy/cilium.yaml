@@ -13,17 +13,18 @@
 #                                               node's cilium_host address
 #
 # ⚠️ WHY THE LAN IS `world` AND NOT AN ipBlock. The LoadBalancers here are
-# `externalTrafficPolicy: Cluster`: the node MetalLB announces from is often not
-# the pod's, so Cilium forwards across the tunnel after SNAT and carries the
-# client's identity with it. A LAN client is `world` there, and a CIDR identity
-# (what an ipBlock of 192.168.1.0/24 turns into) is node-local and does not
-# survive that hop, so the ipBlock would only match when the announcing node
-# happens to be the pod's. Restricting to LAN addresses needs
-# `externalTrafficPolicy: Local` on the Service; it is not set because the
-# LoadBalancer implementation is about to change under these Services, and the
-# addresses are LAN-only anyway (no router port forward reaches them). Every
-# one of these listeners authenticates: MQTT over TLS with per-user ACLs,
-# rethink's TLS with its own CA.
+# `externalTrafficPolicy: Cluster`: the node holding the Cilium L2 announcement
+# lease is often not the pod's, so Cilium forwards across the tunnel after SNAT
+# and carries the client's identity with it. A LAN client is `world` there, and
+# a CIDR identity (what an ipBlock of 192.168.1.0/24 turns into) is node-local
+# and does not survive that hop, so the ipBlock would only match when the
+# announcing node happens to be the pod's. Restricting to LAN addresses needs
+# `externalTrafficPolicy: Local` on the Service. `world` also covers clients on
+# the trusted and iot VLANs (192.168.20.0/24, 192.168.30.0/24), which the router
+# lets reach the LoadBalancer range, so devices moving there (Valetudo, the TV's
+# Vetro, the LG washer) need no policy change. The addresses are LAN-only (no
+# router port forward reaches them), and every one of these listeners
+# authenticates: MQTT over TLS with per-user ACLs, rethink's TLS with its own CA.
 #
 # ---------------------------------------------------------------------------
 # Mosquitto: Home Assistant from the host, and the LAN clients through
