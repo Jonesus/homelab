@@ -9,3 +9,4 @@ resources:
   - ingress-internal.yaml
   - ingress-admin.yaml
   - admin-token.sealed.yaml
+  - network-policy.yaml
