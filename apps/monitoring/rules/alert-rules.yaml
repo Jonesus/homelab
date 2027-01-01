@@ -108,6 +108,26 @@ data:
             annotations:
               summary: "{{ $labels.namespace }}/{{ $labels.cronjob }}: no successful run for {{ $value | humanizeDuration }}"
 
+          # The last scheduled run failed: it was scheduled after the last
+          # success and nothing is running any more, so the Job has used up its
+          # retries. `BackupJobStale` alone misses a single failed hour of
+          # pilke-db-dump, which is how the 2027-01-01 07:17 dump (S3 503 from
+          # a read-only garage-backup) went unnoticed. Resolves by itself when
+          # the next run, scheduled or `kubectl create job --from`, succeeds.
+          - alert: BackupJobFailed
+            expr: |
+              (
+                kube_cronjob_status_last_schedule_time{namespace=~"pilke|garage-backup|immich", cronjob=~"pilke-db-dump|assets-mirror|backup-photos"}
+                  > kube_cronjob_status_last_successful_time
+              )
+                and on (namespace, cronjob)
+              kube_cronjob_status_active == 0
+            for: 5m
+            labels:
+              severity: critical
+            annotations:
+              summary: "{{ $labels.namespace }}/{{ $labels.cronjob }}: the last run failed; kubectl -n {{ $labels.namespace }} get jobs"
+
       # ---------------------------------------------------------------------
       - name: stores
         interval: 1m
@@ -146,6 +166,30 @@ data:
               severity: critical
             annotations:
               summary: "{{ $labels.namespace }}/{{ $labels.pod }}: {{ $value | humanize }} S3 requests failed with 5xx in 5 minutes; writes are likely being refused"
+
+          # Garage's own view of its layout: a storage node it cannot reach or
+          # partitions without quorum. Both stores are single-node, so this is
+          # a layout or startup problem rather than a peer going away. It does
+          # NOT catch a read-only metadata filesystem (it stayed 1 throughout
+          # 2027-01-01 06:36-08:08); `GarageS3ServerErrors` does.
+          - alert: GarageClusterUnhealthy
+            expr: min by (namespace, pod) (cluster_healthy{job="garage"}) == 0
+            for: 10m
+            labels:
+              severity: critical
+            annotations:
+              summary: "{{ $labels.namespace }}/{{ $labels.pod }}: Garage reports its cluster unhealthy"
+
+          # Data blocks Garage failed to read or write back and keeps retrying.
+          # On garage-backup those blocks are files on the QNAP's NFS share, so
+          # this is the data side failing while the metadata still answers.
+          - alert: GarageBlockResyncErrors
+            expr: max by (namespace, pod) (block_resync_errored_blocks{job="garage"}) > 0
+            for: 30m
+            labels:
+              severity: warning
+            annotations:
+              summary: "{{ $labels.namespace }}/{{ $labels.pod }}: {{ $value }} data blocks failing to resync"
 
           # TCP connect to the QNAP's NFS port from the blackbox exporter.
           - alert: QnapNfsUnreachable
