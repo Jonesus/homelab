@@ -30,8 +30,17 @@ spec:
           mqtt:
             server: "mqtt://mosquitto:8883"
             version: 5
+            # From secret.yaml (the zigbee2mqtt-secrets sealed secret below).
+            user: '!secret mqtt_user'
+            password: '!secret mqtt_password'
+          frontend:
+            # The frontend asks for this token before it shows anything.
+            auth_token: '!secret auth_token'
 
         statefulset:
+          # Mounted at /app/data/secret.yaml, which the '!secret' values read.
+          secrets:
+            name: zigbee2mqtt-secrets
           storage:
             enabled: true
             storageClassName: iscsi
@@ -42,6 +51,21 @@ spec:
           limits:
             cpu: 1
             memory: 1Gi
+        extraResources:
+          # secret.yaml: mqtt_user, mqtt_password (the zigbee2mqtt key of
+          # mqtt-credentials) and auth_token.
+          - apiVersion: bitnami.com/v1alpha1
+            kind: SealedSecret
+            metadata:
+              name: zigbee2mqtt-secrets
+              namespace: homeassistant
+            spec:
+              encryptedData:
+                secret.yaml: AgAVLQBuTbducgJ21ZOBPABtDSZeVIDiqBy071/AAvFKi3LwIh27rnmKi4UeAH0RRbu2KSR13W6UU39rG1yQZs9asnFzqb/K3Wd4ge071HMiEun1hBFQf2eCGnfa1No/uPXLrg/wY3gO/Wqhd2lWuLxj1Pg0h2uires+Itww58pGew+dR8YGHf++f/QVaEdY+SvrkWd3MLecj5IyNyNWRJyIfZjQczgZUDDfp3nnxdWwiWQP7gfgV8Camc138LYuikgWdp3wYDHoxI5Gqde0fKnnANqZu/GNUvUGEng0/g+Xim/qBuVb30n5SmiM9841BSzJID5d9v9rW4/ATf1oJu9KrW84eD56RQ2qowR2gbzJs0QTrei4RyQ5H+iVpZmXERuL9j4767AQ6aNjVPZwrIVVzS3AwdBGZh40moKxVySU7dp5COG8NsvAWkfveX5XFKge9KpC4o9Om8Gs1bvcssM/S2PzlTcbc5V0O+L4RFg8mw/ntn3uQUSP5iy0cwqu+98J330cjEtoXcxTTmZ9PyItjZcTZVPjrFCSwbcx5oWxFR962rsbSxKjDIkpD7Uf6TNilklsEMPn7kR+I4FqPOE8h1f8D+xbKFrb7czbAJ4nX6hPAoT40UQuFh/kjoAOgMwV7Tg42fGsslF1OdBC/FSkGprp+mFxu9HXp4xFIrQa78cItJ5Ti2Ot+r3/If6MXwBwAJU3LHcS6hPziDAz4IXMfAzyPcXiQETse8/sHfv9ggS1m61AdbqNFKFR9F8aq0rQo6AmU178SIk4KmrEcSJPOZvfj83zemTMpg0QUnhwI1YoN4/tb75CcrPQB0KWipEOQsK86ImGd5ut2e92LmACBUZ+Lg7M4sXIxRlj2G8=
+              template:
+                metadata:
+                  name: zigbee2mqtt-secrets
+                  namespace: homeassistant
   syncPolicy:
     automated:
       prune: true
