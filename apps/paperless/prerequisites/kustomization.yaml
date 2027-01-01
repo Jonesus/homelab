@@ -6,5 +6,6 @@ resources:
   - database-user.sealed.yaml
   - documents-pv.yaml
   - documents-pvc.yaml
+  - network-policy.yaml
 
 namespace: paperless
