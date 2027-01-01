@@ -1,0 +1,19 @@
+# The LoadBalancer ("services") range, 192.168.1.208/28 (.208-.223): the one
+# block of the servers network that the trusted and iot VLANs may reach
+# (~/code/kube/homenet/docs/vlan-plan.md). Outside the router's DHCP pool.
+#
+# Every Service here pins its address with `lbipam.cilium.io/ips`, because
+# clients, DNS rewrites and the router's port forward name them:
+#   .208 ingress-nginx   .209 AdGuard DNS    .210 zigbee2mqtt UI
+#   .211 mosquitto       .212 rethink        .213 syslog
+#   .214 Home Assistant
+apiVersion: cilium.io/v2
+kind: CiliumLoadBalancerIPPool
+metadata:
+  name: services
+spec:
+  blocks:
+    - cidr: 192.168.1.208/28
+  # .208 (ingress) is the block's first address; with "No" LB IPAM would
+  # refuse to hand it out.
+  allowFirstLastIPs: "Yes"

@@ -1,0 +1,15 @@
+# Answer ARP for every LoadBalancer address on the nodes' LAN interface. One
+# node per Service holds a `cilium-l2announce-<ns>-<svc>` Lease in kube-system
+# and answers; another takes over when the lease lapses (15 s by default). For
+# `externalTrafficPolicy: Local` Services only nodes with a local endpoint
+# compete, so the client's source address survives (ingress-nginx, syslog,
+# AdGuard).
+apiVersion: cilium.io/v2alpha1
+kind: CiliumL2AnnouncementPolicy
+metadata:
+  name: services
+spec:
+  interfaces:
+    - ^enp1s0f0$
+  loadBalancerIPs: true
+  externalIPs: false

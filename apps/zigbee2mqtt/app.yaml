@@ -47,6 +47,11 @@ spec:
             # The frontend asks for this token before it shows anything.
             auth_token: '!secret auth_token'
 
+        # The frontend at 192.168.1.210:8080.
+        service:
+          annotations:
+            lbipam.cilium.io/ips: "192.168.1.210"
+
         statefulset:
           # Mounted at /app/data/secret.yaml, which the '!secret' values read.
           secrets:

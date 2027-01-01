@@ -1,10 +1,19 @@
+# The LAN's DNS at 192.168.1.209, UDP and TCP (large answers, DNSSEC and
+# zone transfers fall back to TCP).
+#
+# Server-side apply: the two ports share the number 53. Client-side apply
+# merges the `ports` list on `port` alone, so the TCP entry was silently
+# dropped and the live Service carried only UDP while Argo CD reported it in
+# sync. Server-side apply keys the list on port *and* protocol.
 apiVersion: v1
 kind: Service
 metadata:
   name: adguard-loadbalancer
   namespace: adguard
   annotations:
+    argocd.argoproj.io/sync-options: ServerSideApply=true
     metallb.universe.tf/loadBalancerIPs: 192.168.1.209
+    lbipam.cilium.io/ips: 192.168.1.209
 spec:
   externalTrafficPolicy: Local
   loadBalancerIP: 192.168.1.209

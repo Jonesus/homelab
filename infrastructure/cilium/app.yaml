@@ -70,13 +70,25 @@ spec:
           # masquerade is the default when bpf.masquerade is off).
           masquerade: false
           hostLegacyRouting: true
-        # MetalLB (FRR mode, L2) owns LoadBalancer IPs and their ARP. Keep
-        # Cilium's LB IPAM and L2 announcements off so the two never compete
-        # for a Service. Cilium's kube-proxy replacement still implements the
-        # Services, including externalTrafficPolicy: Local on ingress-nginx.
-        defaultLBServiceIPAM: none
+        # LoadBalancer Services: Cilium allocates their addresses (LB IPAM,
+        # from the `services` pool) and answers ARP for them (L2
+        # announcements), as MetalLB did until 2027-01-01. The pool and the
+        # announcement policy are in ./resources (the auto-synced
+        # `cilium-resources` app).
+        defaultLBServiceIPAM: lbipam
         l2announcements:
-          enabled: false
+          enabled: true
+        # L2 announcements answer on the devices Cilium attaches to; name the
+        # LAN NIC (what auto-detection found anyway) so a new interface on a
+        # node cannot change where the addresses are announced.
+        devices: enp1s0f0
+        # Every announced Service is a Lease the holding agent renews every few
+        # seconds, on top of its usual API traffic; the L2 announcement docs
+        # ask for a higher client rate limit than the default 10/20 so renewals
+        # are not throttled into failovers.
+        k8sClientRateLimit:
+          qps: 20
+          burst: 40
         hubble:
           enabled: true
           relay:

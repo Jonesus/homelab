@@ -1,0 +1,26 @@
+# Cilium's LoadBalancer IP pool and L2 announcement policy. A separate,
+# auto-synced Application rather than part of `cilium` (manual sync): these are
+# plain CRs that decide which Service gets which address and who answers ARP
+# for it, not the CNI itself, so changing them needs no agent rollout and no
+# hand sync. They do nothing unless `cilium`'s values have
+# `l2announcements.enabled` and `defaultLBServiceIPAM: lbipam` (they do).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cilium-resources
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    server: https://kubernetes.default.svc
+  project: default
+  source:
+    path: infrastructure/cilium/resources
+    repoURL: https://github.com/jonesus/homelab
+    targetRevision: HEAD
+  syncPolicy:
+    automated:
+      prune: true

@@ -11,6 +11,7 @@ metadata:
   name: vlsingle-monitoring-syslog
   annotations:
     metallb.universe.tf/loadBalancerIPs: "192.168.1.213"
+    lbipam.cilium.io/ips: "192.168.1.213"
 spec:
   type: LoadBalancer
   externalTrafficPolicy: Local

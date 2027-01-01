@@ -21,11 +21,15 @@ spec:
           enabled: true
         controller:
           service:
-            # Keep the client's address. With the default `Cluster`, kube-proxy
-            # SNATs traffic arriving at the MetalLB address to a node's own, so
+            # The address the router's port forward (80/443) and AdGuard's
+            # `*.internal` rewrite point at.
+            annotations:
+              lbipam.cilium.io/ips: "192.168.1.208"
+            # Keep the client's address. With the default `Cluster`, the Service proxy
+            # SNATs traffic arriving at the LoadBalancer address to a node's own, so
             # nginx (and every app behind it) sees a cluster node for every
             # visitor. `Local` delivers only to a node running the controller --
-            # MetalLB's L2 speaker announces the address from that node -- and
+            # only such a node competes for the Cilium L2 announcement -- and
             # leaves the source alone. Pilke's per-address login limits count on
             # it (treffit-backend `client_address.py`); with `Cluster` they saw
             # only private addresses and counted nobody.
