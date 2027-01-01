@@ -38,11 +38,31 @@ spec:
             requests:
               cpu: 10m
               memory: 128Mi
-            limits: 
+            limits:
               cpu: 500m
               memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+              add:
+                - CHOWN
+                - DAC_OVERRIDE
+                - FOWNER
+                - FSETID
+                - KILL
+                - SETUID
+                - SETGID
       restartPolicy: Always
       volumes:
         - name: calibre-data
           persistentVolumeClaim:
             claimName: nfs-calibre-pvc
+      securityContext:
+        # Still root: the universal-calibre Docker mod apt-installs calibre's libraries
+        # on every start, and LinuxServer images refuse mods in non-root mode. s6 drops
+        # to abc (PUID 1000) for the app itself. Capabilities are cut to what s6, the
+        # chowns and apt need.
+        seccompProfile:
+          type: RuntimeDefault
