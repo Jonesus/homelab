@@ -19,6 +19,16 @@ spec:
       labels:
         app: redis
     spec:
+      # The image runs as redis (999) itself after a chown; start it as that user
+      # directly. The data volume is already 999:1000.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         # Pinned by digest. The data on the volume is in the RDB format of the
         # Redis that wrote it, and an older Redis refuses to start on it
@@ -29,6 +39,11 @@ spec:
           name: redis
           ports:
             - containerPort: 6379
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
           volumeMounts:
             - name: redis-data
               mountPath: /data
