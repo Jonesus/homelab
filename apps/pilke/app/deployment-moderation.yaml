@@ -77,6 +77,7 @@ spec:
             capabilities:
               drop:
                 - ALL
+            readOnlyRootFilesystem: true
           resources:
             # The two sessions hold about 150 MB once loaded; a photo is decoded
             # at 768 px at most.
@@ -86,4 +87,11 @@ spec:
             limits:
               cpu: "1"
               memory: 768Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
       restartPolicy: Always
+      volumes:
+        # Read-only root filesystem; /tmp is the only scratch space.
+        - name: tmp
+          emptyDir: {}
