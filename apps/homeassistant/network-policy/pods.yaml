@@ -1,0 +1,206 @@
+# Pod-to-pod and pod-to-LAN rules, all expressible as standard NetworkPolicy.
+# The rest (Home Assistant as a client or a server, and LAN clients through a
+# LoadBalancer) is in `cilium.yaml`.
+#
+# ---------------------------------------------------------------------------
+# Mosquitto. In: the three MQTT clients that are pods. Home Assistant and the
+# LAN devices (Valetudo, the Frame TV's Vetro) are `cilium.yaml`'s. Nothing out.
+# ---------------------------------------------------------------------------
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mosquitto-from-pods
+spec:
+  podSelector:
+    matchLabels:
+      app: mosquitto
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values: [zigbee2mqtt, hcpy, rethink]
+      ports:
+        - protocol: TCP
+          port: 8883
+---
+# The MQTT clients' way out to the broker.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mqtt-clients-egress
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: [zigbee2mqtt, hcpy, rethink]
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: mosquitto
+      ports:
+        - protocol: TCP
+          port: 8883
+---
+# zigbee2mqtt's coordinator: the network Zigbee adapter on the LAN (SLZB-style,
+# serial over TCP). A LAN address that is not a node, so an ipBlock works.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: zigbee2mqtt-coordinator
+spec:
+  podSelector:
+    matchLabels:
+      app: zigbee2mqtt
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 192.168.1.105/32
+      ports:
+        - protocol: TCP
+          port: 6638
+---
+# hcpy: the Home Connect dishwasher's local API (`devices.json`: one device).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: hcpy-appliance
+spec:
+  podSelector:
+    matchLabels:
+      app: hcpy
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 192.168.1.120/32
+      ports:
+        - protocol: TCP
+          port: 443
+---
+# ---------------------------------------------------------------------------
+# In from ingress-nginx, on each pod port behind an Ingress:
+#   esphome.internal -> 6052, ha-mcp.internal -> 8086,
+#   rethink.internal -> 44401 (management), hass-zones.internal -> 42069.
+# ---------------------------------------------------------------------------
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: from-ingress-nginx
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: [esphome, ha-mcp, rethink, zone-configurator]
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 6052
+        - protocol: TCP
+          port: 8086
+        - protocol: TCP
+          port: 44401
+        - protocol: TCP
+          port: 42069
+---
+# ---------------------------------------------------------------------------
+# ESPHome's dashboard: its two devices, and the internet for compiling.
+#
+# The devices it builds for are the two IR blasters, 192.168.1.139
+# (ir-blaster-livingroom) and 192.168.1.143 (ir-blaster-2), read off Home
+# Assistant's ESPHome entries. The dashboard's own addresses for them are
+# `<name>.local`, which does not resolve on the pod network, so an OTA push or a
+# log stream needs the IP typed in; these are those. BK72xx (LibreTiny) OTA is
+# 8892, the native API (logs) 6053, the web server 80. The other ESPHome devices
+# in Home Assistant (BT proxy, presence sensor, fornuftig) are not managed here,
+# and Home Assistant talks to all of them from the host, not from this pod.
+#
+# mDNS (224.0.0.251:5353) stays closed: multicast does not leave the pod
+# network, so it never worked (`ESPHOME_DASHBOARD_USE_PING` exists for that).
+#
+# Compiling downloads PlatformIO toolchains and libraries (registry.platformio.org,
+# GitHub) on first build and on version bumps: public 80/443.
+# ---------------------------------------------------------------------------
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: esphome-egress
+spec:
+  podSelector:
+    matchLabels:
+      app: esphome
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 192.168.1.139/32
+        - ipBlock:
+            cidr: 192.168.1.143/32
+      ports:
+        - protocol: TCP
+          port: 8892
+        - protocol: TCP
+          port: 6053
+        - protocol: TCP
+          port: 80
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 80
+---
+# ha-mcp: PyPI/Fastly over HTTPS (Hubble: 151.101.0.0/16) besides Home
+# Assistant, which is `cilium.yaml`'s.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ha-mcp-egress
+spec:
+  podSelector:
+    matchLabels:
+      app: ha-mcp
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443

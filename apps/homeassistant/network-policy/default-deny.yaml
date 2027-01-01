@@ -1,0 +1,13 @@
+# Nothing in, nothing out, for every pod in `homeassistant`, except what another
+# file here names. A new workload here needs its own allow rules in the same
+# commit. Kubelet probes are unaffected: Cilium always admits a node's traffic
+# to its own pods.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress

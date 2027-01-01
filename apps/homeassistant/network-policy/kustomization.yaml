@@ -1,0 +1,21 @@
+# Default deny, in both directions, for every pod in `homeassistant`, and the
+# allow rules read off Hubble flows under Cilium 1.20.
+#
+# ⚠️ HOME ASSISTANT AND MATTER-SERVER ARE NOT COVERED, AND CANNOT BE. Both run
+# with hostNetwork, so Cilium has no endpoint for them to enforce on; they are
+# the node. What this directory has to get right is the other direction: when
+# they are the *client* of a pod here, the packet arrives from `host` (the same
+# node) or `remote-node` (any other), and neither a podSelector nor an ipBlock
+# matches that under Cilium. Those rules are CiliumNetworkPolicies, in
+# `cilium.yaml`, as is everything arriving through a LoadBalancer or NodePort
+# from the LAN (see there for why that is `world`).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: homeassistant
+
+resources:
+  - default-deny.yaml
+  - dns.yaml
+  - pods.yaml
+  - cilium.yaml

@@ -1,0 +1,141 @@
+# The rules whose other end is a node or the LAN through a Service, which a
+# standard NetworkPolicy cannot match under Cilium. What Hubble showed:
+#
+#   Home Assistant (hostNetwork) -> mosquitto   `host` when HA is on the
+#                                               broker's node, `remote-node`
+#                                               otherwise (it moves: it was on
+#                                               lupu, then on hupu, today)
+#   pods -> Home Assistant :8123               the Service's endpoint is the
+#                                               node address: `host` or
+#                                               `remote-node` again
+#   LAN -> LoadBalancer / NodePort -> pod       `world` (identity 2), with the
+#                                               source SNATed to the announcing
+#                                               node's cilium_host address
+#
+# ⚠️ WHY THE LAN IS `world` AND NOT AN ipBlock. The LoadBalancers here are
+# `externalTrafficPolicy: Cluster`: the node MetalLB announces from is often not
+# the pod's, so Cilium forwards across the tunnel after SNAT and carries the
+# client's identity with it. A LAN client is `world` there, and a CIDR identity
+# (what an ipBlock of 192.168.1.0/24 turns into) is node-local and does not
+# survive that hop, so the ipBlock would only match when the announcing node
+# happens to be the pod's. Restricting to LAN addresses needs
+# `externalTrafficPolicy: Local` on the Service; it is not set because the
+# LoadBalancer implementation is about to change under these Services, and the
+# addresses are LAN-only anyway (no router port forward reaches them). Every
+# one of these listeners authenticates: MQTT over TLS with per-user ACLs,
+# rethink's TLS with its own CA.
+#
+# ---------------------------------------------------------------------------
+# Mosquitto: Home Assistant from the host, and the LAN clients through
+# 192.168.1.211 (Valetudo at .101, Vetro on the Frame TV at .150).
+# ---------------------------------------------------------------------------
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: mosquitto-from-host-and-lan
+spec:
+  endpointSelector:
+    matchLabels:
+      app: mosquitto
+  ingress:
+    - fromEntities:
+        - host
+        - remote-node
+        - world
+      toPorts:
+        - ports:
+            - port: "8883"
+              protocol: TCP
+---
+# ---------------------------------------------------------------------------
+# zigbee2mqtt's frontend through 192.168.1.210.
+# ---------------------------------------------------------------------------
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: zigbee2mqtt-frontend-from-lan
+spec:
+  endpointSelector:
+    matchLabels:
+      app: zigbee2mqtt
+  ingress:
+    - fromEntities:
+        - world
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+---
+# ---------------------------------------------------------------------------
+# rethink (the local LG ThinQ bridge) through 192.168.1.212: the appliances'
+# ThinQ2 HTTPS and MQTTS, the ThinQ1 pair older appliances use, and the
+# management port. Only 8884 showed in the window (the appliances' long-lived
+# MQTT); the rest are what an appliance uses when it (re)registers, and the
+# Service has exposed all of them since it was written.
+# ---------------------------------------------------------------------------
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: rethink-from-lan
+spec:
+  endpointSelector:
+    matchLabels:
+      app: rethink
+  ingress:
+    - fromEntities:
+        - world
+      toPorts:
+        - ports:
+            - port: "4433"
+              protocol: TCP
+            - port: "8884"
+              protocol: TCP
+            - port: "46030"
+              protocol: TCP
+            - port: "47878"
+              protocol: TCP
+            - port: "44401"
+              protocol: TCP
+---
+# ---------------------------------------------------------------------------
+# zone-configurator's firmware server, NodePort 30808 (`FIRMWARE_LAN_PORT`):
+# the devices it flashes download their image from a node address.
+# ---------------------------------------------------------------------------
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: zone-configurator-firmware-from-lan
+spec:
+  endpointSelector:
+    matchLabels:
+      app: zone-configurator
+  ingress:
+    - fromEntities:
+        - world
+      toPorts:
+        - ports:
+            - port: "30808"
+              protocol: TCP
+---
+# ---------------------------------------------------------------------------
+# The two pods that call Home Assistant's API (`home-assistant:8080`, endpoint
+# the node address on 8123): ha-mcp and zone-configurator.
+# ---------------------------------------------------------------------------
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: to-home-assistant
+spec:
+  endpointSelector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: [ha-mcp, zone-configurator]
+  egress:
+    - toEntities:
+        - host
+        - remote-node
+      toPorts:
+        - ports:
+            - port: "8123"
+              protocol: TCP

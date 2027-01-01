@@ -1,0 +1,23 @@
+# NetworkPolicies for the `homeassistant` namespace (Home Assistant and the
+# pods around it: mosquitto, zigbee2mqtt, esphome, hcpy, rethink, ha-mcp,
+# zone-configurator, matter-server). One Application because the default deny
+# belongs to the namespace rather than to any one app.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: homeassistant-network-policy
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    namespace: homeassistant
+    server: https://kubernetes.default.svc
+  project: apps
+  source:
+    path: apps/homeassistant/network-policy
+    repoURL: https://github.com/jonesus/homelab
+    targetRevision: HEAD
+  syncPolicy:
+    automated:
+      prune: true
