@@ -228,6 +228,20 @@ spec:
           # `pilke-config`, which needs the pods replaced.
           configMap: pilke-alert-rules-logs
 
+          podSecurityContext:
+            enabled: true
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          securityContext:
+            enabled: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+
           extraArgs:
             envflag.enable: true
             envflag.prefix: VM_
@@ -268,6 +282,20 @@ spec:
           # at worst one repeat.
           persistentVolume:
             enabled: false
+
+          podSecurityContext:
+            enabled: true
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          securityContext:
+            enabled: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
 
           config:
             global:
@@ -362,6 +390,20 @@ spec:
             url: http://vtsingle-pilke:10428
 
           configMap: pilke-alert-rules-traces
+
+          podSecurityContext:
+            enabled: true
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          securityContext:
+            enabled: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
 
           notifier:
             # The Alertmanager the logs instance renders. Named explicitly
