@@ -5,12 +5,13 @@ metadata:
   namespace: calibre
   annotations:
     cert-manager.io/cluster-issuer: "internal-ca"
-    nginx.ingress.kubernetes.io/allowlist-source-range: "192.168.0.0/16,10.0.0.0/8"
     nginx.ingress.kubernetes.io/ssl-redirect: "false"
     nginx.ingress.kubernetes.io/proxy-body-size: 50m
     nginx.ingress.kubernetes.io/proxy-busy-buffers-size: 1024k
     nginx.ingress.kubernetes.io/proxy-buffers: 4 512k
     nginx.ingress.kubernetes.io/proxy-buffer-size: 1024k
+  labels:
+    ingress.boiss.it/lan-only: "true"
 spec:
   ingressClassName: nginx
   tls:

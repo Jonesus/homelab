@@ -9,3 +9,7 @@ resources:
   - ingress.yaml
   - ingress-internal.yaml
   - network-policy.yaml
+
+# Ingresses labelled ingress.boiss.it/lan-only get the LAN allowlist.
+components:
+  - ../../components/lan-only

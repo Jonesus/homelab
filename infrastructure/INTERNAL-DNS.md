@@ -10,19 +10,28 @@ forwards 80/443 on the public address to the same ingress-nginx, and nginx
 routes by the Host header the client sends. Anyone on the internet can send
 `Host: argo.internal` to the public address.
 
-What does keep them private is the annotation every LAN-only Ingress carries
-(the `*.internal` ones and the legacy `argo.home` / `hass.home`):
+What does keep them private is ingress-nginx's source allowlist on every
+LAN-only Ingress (the `*.internal` ones, the legacy `argo.home` / `hass.home`,
+`adguard.boiss.it` and Vaultwarden's admin). Each such Ingress carries the label
+`ingress.boiss.it/lan-only: "true"`, and its kustomization lists the component
+[`components/lan-only`](../components/lan-only/kustomization.yaml), which turns
+the label into
 
 ```yaml
-nginx.ingress.kubernetes.io/allowlist-source-range: "192.168.0.0/16,10.0.0.0/8"
+nginx.ingress.kubernetes.io/allowlist-source-range: "192.168.1.0/24,192.168.20.0/24,10.244.0.0/16"
 ```
 
-The LAN and the cluster's pod and Service ranges; anything else gets a 403.
+The servers network, the trusted VLAN and the pod range; anything else
+(including the iot VLAN, 192.168.30.0/24) gets a 403. The range lives only in
+that component; homelab-private uses it as a remote component
+(`https://github.com/Jonesus/homelab//components/lan-only?ref=main`). **The
+label without the component does nothing and leaves the Ingress public.**
+
 It only works because the ingress-nginx Service has `externalTrafficPolicy:
-Local` (see `ingress-nginx/app.yaml`): with `Cluster`, kube-proxy SNATs every
-outside request to a node address in 192.168.1.0/24 and the allowlist lets the
-whole internet through. No IPv6 range: the ingress has only an IPv4 address and
-the `*.internal` rewrite answers only A records.
+Local` (see `ingress-nginx/app.yaml`): with `Cluster`, the Service proxy SNATs
+every outside request to a node address in 192.168.1.0/24 and the allowlist lets
+the whole internet through. No IPv6 range: the ingress has only an IPv4 address
+and the `*.internal` rewrite answers only A records.
 
 ## Architecture
 
@@ -40,7 +49,7 @@ ingress-nginx LoadBalancer @ 192.168.1.208
 Service in cluster
 ```
 
-DNS resolution: AdGuard runs in the cluster on a pinned MetalLB IP
+DNS resolution: AdGuard runs in the cluster on a pinned LoadBalancer IP
 (`192.168.1.209`). MikroTik DHCP advertises that IP as the primary resolver
 and the router (`192.168.1.1`) as a fallback so a cluster outage does not kill
 LAN DNS. The router also carries a mirror of the `*.internal` wildcard (see
@@ -148,7 +157,9 @@ You can also skip this step and accept the browser warning per‑service.
 ## Adding a new service
 
 For a new kustomize-managed app, drop an `ingress-internal.yaml` next to the
-existing `ingress.yaml` and reference it from `kustomization.yaml`. Pattern:
+existing `ingress.yaml`, reference it from `kustomization.yaml`, and make sure
+that kustomization lists `components/lan-only` (relative path) under
+`components:`. Pattern:
 
 ```yaml
 apiVersion: networking.k8s.io/v1
@@ -156,9 +167,10 @@ kind: Ingress
 metadata:
   name: <svc>-ingress-internal
   namespace: <ns>
+  labels:
+    ingress.boiss.it/lan-only: "true"
   annotations:
     cert-manager.io/cluster-issuer: "internal-ca"
-    nginx.ingress.kubernetes.io/allowlist-source-range: "192.168.0.0/16,10.0.0.0/8"
     nginx.ingress.kubernetes.io/ssl-redirect: "false"
 spec:
   ingressClassName: nginx

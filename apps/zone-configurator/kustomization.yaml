@@ -7,3 +7,7 @@ resources:
   - service.yaml
   - ingress-internal.yaml
   - token.sealed.yaml
+
+# Ingresses labelled ingress.boiss.it/lan-only get the LAN allowlist.
+components:
+  - ../../components/lan-only

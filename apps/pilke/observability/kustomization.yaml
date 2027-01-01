@@ -51,3 +51,7 @@ resources:
   - ingress-otlp.yaml
 
 namespace: pilke
+
+# Ingresses labelled ingress.boiss.it/lan-only get the LAN allowlist.
+components:
+  - ../../../components/lan-only

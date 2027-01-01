@@ -5,8 +5,9 @@ metadata:
   namespace: homeassistant
   annotations:
     cert-manager.io/cluster-issuer: "internal-ca"
-    nginx.ingress.kubernetes.io/allowlist-source-range: "192.168.0.0/16,10.0.0.0/8"
     nginx.ingress.kubernetes.io/ssl-redirect: "false"
+  labels:
+    ingress.boiss.it/lan-only: "true"
 spec:
   ingressClassName: nginx
   tls:

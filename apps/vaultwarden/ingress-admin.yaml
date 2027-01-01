@@ -8,7 +8,8 @@ metadata:
   namespace: vaultwarden
   annotations:
     cert-manager.io/cluster-issuer: "letsencrypt-prod"
-    nginx.ingress.kubernetes.io/allowlist-source-range: "192.168.0.0/16,10.0.0.0/8"
+  labels:
+    ingress.boiss.it/lan-only: "true"
 spec:
   ingressClassName: nginx
   tls:

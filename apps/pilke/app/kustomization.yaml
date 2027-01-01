@@ -77,3 +77,7 @@ configMapGenerator:
       # points at the testers' public TestFlight link, which opens the TestFlight
       # app. Remove this at launch and the backend's default App Store URL returns.
       - APP_STORE_URL_IOS=https://testflight.apple.com/join/Gsg3WQrU
+
+# Ingresses labelled ingress.boiss.it/lan-only get the LAN allowlist.
+components:
+  - ../../../components/lan-only
