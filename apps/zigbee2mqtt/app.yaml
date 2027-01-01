@@ -19,6 +19,15 @@ spec:
     helm:
       releaseName: zigbee2mqtt
       valuesObject:
+        # The init container that merges the chart's config into
+        # configuration.yaml runs as root by default; as uid 1000 like z2m.
+        secretesMigratorContainer:
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
         zigbee2mqtt:
           serial:
             adapter: zstack
@@ -41,6 +50,23 @@ spec:
           # Mounted at /app/data/secret.yaml, which the '!secret' values read.
           secrets:
             name: zigbee2mqtt-secrets
+          # The coordinator is on the network (tcp://192.168.1.105:6638), so
+          # no device access: not privileged, no capabilities, not root. fsGroup
+          # makes the data volume group-writable for uid 1000.
+          podSecurityContext:
+            seccompProfile:
+              type: RuntimeDefault
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            fsGroupChangePolicy: OnRootMismatch
+          securityContext:
+            privileged: false
+            allowPrivilegeEscalation: false
+            capabilities:
+              add: []
+              drop: ["ALL"]
           storage:
             enabled: true
             storageClassName: iscsi
