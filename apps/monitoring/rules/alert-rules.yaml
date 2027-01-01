@@ -214,14 +214,6 @@ data:
       - name: monitoring
         interval: 1m
         rules:
-          # TEMPORARY, removed in the next commit: proves vmalert-monitoring ->
-          # Alertmanager -> Home Assistant -> phone after the NetworkPolicies.
-          - alert: BackupAlertPathTest
-            expr: vector(1)
-            labels:
-              severity: info
-            annotations:
-              summary: "Test of the backup alert path from vmalert-monitoring; ignore, it resolves in a few minutes"
 
           - alert: ScrapeTargetDown
             expr: up == 0
