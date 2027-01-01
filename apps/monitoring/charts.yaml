@@ -345,6 +345,20 @@ spec:
           datasource:
             url: http://vmsingle-monitoring:8428
 
+          podSecurityContext:
+            enabled: true
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          securityContext:
+            enabled: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+
           # `rules/alert-rules.yaml`, mounted at /config.
           configMap: monitoring-alert-rules
 
@@ -422,6 +436,12 @@ spec:
         useLegacyNaming: false
 
         server:
+          # The chart already runs it non-root and read-only; this adds the seccomp
+          # profile the restricted Pod Security level also wants.
+          podSecurityContext:
+            seccompProfile:
+              type: RuntimeDefault
+
           # The devices keep their own logs in RAM only and lose them on
           # reboot or once the buffer wraps; this is the history.
           retentionPeriod: 90d
