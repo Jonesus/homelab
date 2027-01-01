@@ -42,6 +42,8 @@ spec:
               value: "8000"
             - name: PAPERLESS_OCR_USER_ARGS
               value: "'{\"continue_on_soft_render_error\": true}'"
+            - name: S6_YES_I_WANT_A_WORLD_WRITABLE_RUN_BECAUSE_KUBERNETES
+              value: "1"
           volumeMounts:
             - name: media
               mountPath: /usr/src/paperless/media
@@ -49,6 +51,16 @@ spec:
             - name: media
               mountPath: /usr/src/paperless/data
               subPath: data
+            - name: run
+              mountPath: /run
+            - name: tmp
+              mountPath: /tmp
+            - name: scratch
+              mountPath: /usr/src/paperless/consume
+              subPath: consume
+            - name: scratch
+              mountPath: /usr/src/paperless/export
+              subPath: export
           resources:
             requests:
               cpu: 100m
@@ -56,8 +68,29 @@ spec:
             limits:
               cpu: 2000m
               memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
       volumes:
         - name: media
           persistentVolumeClaim:
             claimName: nfs-paperless-pvc
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        - name: scratch
+          emptyDir: {}
       restartPolicy: Always
+      securityContext:
+        # Non-root as paperless (1000), which already owns everything on the NFS
+        # volume; the image detects it and skips its root-only init. s6 accepts the
+        # root-owned 0777 emptyDir at /run only with the S6_YES_I_WANT... variable.
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
