@@ -17,6 +17,22 @@ spec:
       labels:
         app: mosquitto
     spec:
+      # The broker reads the password file after dropping to the mosquitto
+      # user, and warns (future versions refuse) when the file is not owned
+      # by it. Secret files are always root's, so copy it over.
+      initContainers:
+      - name: auth-files
+        image: eclipse-mosquitto:2.1.2-alpine@sha256:860aeb5d63ce509508f6dcfb2bc8a1c1dd2bc60555b562b45ce90e52d8dabb0f
+        command:
+        - sh
+        - -c
+        - install -o mosquitto -g mosquitto -m 0400 /secret/passwd /mosquitto/auth/passwd
+        volumeMounts:
+        - mountPath: /secret
+          name: passwd
+          readOnly: true
+        - mountPath: /mosquitto/auth
+          name: auth
       containers:
       - name: mosquitto
         image: eclipse-mosquitto:2.1.2-alpine@sha256:860aeb5d63ce509508f6dcfb2bc8a1c1dd2bc60555b562b45ce90e52d8dabb0f
@@ -31,6 +47,9 @@ spec:
           name: config
         - mountPath: /mosquitto/data/
           name: data
+        - mountPath: /mosquitto/auth
+          name: auth
+          readOnly: true
         resources:
           requests:
             cpu: 100m
@@ -45,3 +64,9 @@ spec:
       - name: data
         persistentVolumeClaim:
           claimName: mosquitto-data-pvc
+      - name: passwd
+        secret:
+          secretName: mosquitto-passwd
+      - name: auth
+        emptyDir:
+          medium: Memory

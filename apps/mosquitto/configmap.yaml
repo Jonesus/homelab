@@ -5,12 +5,23 @@ metadata:
   namespace: homeassistant
 data:
   mosquitto.conf: |
+    # Clients with credentials are checked against the password file. Anonymous
+    # clients are still let in while the clients move over to credentials.
     allow_anonymous true
+    password_file /mosquitto/auth/passwd
     persistence true
     persistence_location /mosquitto/data/
     log_dest stdout
-    
-    # MQTTS listener
+    # Temporary: shows what each client subscribes to, for writing the ACL.
+    log_type error
+    log_type warning
+    log_type notice
+    log_type information
+    log_type subscribe
+    log_type unsubscribe
+
+    # Plain MQTT without TLS, despite the port number (8883 is usually MQTT
+    # over TLS). Clients connect here without TLS.
     listener 8883
     protocol mqtt
 

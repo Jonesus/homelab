@@ -6,3 +6,9 @@ resources:
   - deployment.yaml
   - data-pvc.yaml
   - service.yaml
+  # Hashed client passwords (made with mosquitto_passwd) for the broker.
+  - passwd.sealed.yaml
+  # The plaintext password of each client, one key per client user, for the
+  # workloads that connect with them (and for setting up the ones that are
+  # configured by hand: Home Assistant, Valetudo, Vetro).
+  - credentials.sealed.yaml
