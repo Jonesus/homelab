@@ -6,3 +6,4 @@ resources:
   - database-user.sealed.yaml
   - library-pv.yaml
   - library-pvc.yaml
+  - network-policy.yaml
