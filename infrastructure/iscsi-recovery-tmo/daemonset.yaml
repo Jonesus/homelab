@@ -1,0 +1,72 @@
+# Every iSCSI session on every node waits 600 s, not 120 s, for the target to
+# come back before failing I/O. A QNAP or TrueNAS stall of up to ten minutes
+# then pauses the filesystems on it instead of returning errors, which ext4
+# answers by remounting read-only.
+#
+# Why sysfs and not iscsid.conf: Talos has no writable /etc/iscsi, and the
+# iscsi-tools extension takes no configuration of its own. The kernel's
+# `recovery_tmo` attribute is writable, and a value written there sets
+# `recovery_tmo_sysfs_override`, after which iscsid's own value at re-login is
+# ignored for that session. So one write per session holds until logout.
+#
+# The loop covers sessions that log in later: a new attach gets 600 within
+# `INTERVAL` seconds. A write to a session that is already in recovery returns
+# EBUSY and is retried on the next pass.
+#
+# 600, not "off" (-1): "off" queues I/O forever and the kernel keeps it so
+# even at shutdown, so a reboot with the NAS unreachable would hang. 600 rides
+# out a ten-minute stall and still fails eventually.
+#
+# Single-path only. Nothing here runs dm-multipath; with multipath a long
+# timeout would delay failover and the right value is a few seconds.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: iscsi-recovery-tmo
+  labels:
+    app: iscsi-recovery-tmo
+spec:
+  selector:
+    matchLabels:
+      app: iscsi-recovery-tmo
+  template:
+    metadata:
+      labels:
+        app: iscsi-recovery-tmo
+    spec:
+      automountServiceAccountToken: false
+      priorityClassName: system-node-critical
+      tolerations:
+        - operator: Exists
+      containers:
+        - name: recovery-tmo
+          image: busybox:1.37.0-musl@sha256:ab3c17bffe320906cb217e1ef8d840a2c188a4a133b53216f6f10acb6360981d
+          env:
+            - name: TMO
+              value: "600"
+            - name: INTERVAL
+              value: "10"
+          command:
+            - sh
+            - -c
+            - |
+              while true; do
+                for s in /sys/class/iscsi_session/session*; do
+                  [ -w "$s/recovery_tmo" ] || continue
+                  cur=$(cat "$s/recovery_tmo")
+                  [ "$cur" = "$TMO" ] && continue
+                  if echo "$TMO" 2>/dev/null > "$s/recovery_tmo"; then
+                    echo "${s##*/} $(cat "$s/targetname"): recovery_tmo $cur -> $TMO"
+                  fi
+                done
+                sleep "$INTERVAL"
+              done
+          # Privileged for a read-write /sys; it touches nothing else.
+          securityContext:
+            privileged: true
+          resources:
+            requests:
+              cpu: 1m
+              memory: 4Mi
+            limits:
+              memory: 16Mi

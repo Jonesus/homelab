@@ -1,0 +1,22 @@
+# Raises every iSCSI session's recovery timeout to 600 s so a NAS stall under ten
+# minutes pauses I/O instead of failing it. Why and how: daemonset.yaml, and the
+# test plan in ~/code/kube/talos/patches/iscsi-replacement-timeout.md.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: iscsi-recovery-tmo
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    namespace: kube-system
+    server: https://kubernetes.default.svc
+  project: default
+  source:
+    path: infrastructure/iscsi-recovery-tmo
+    repoURL: https://github.com/jonesus/homelab
+    targetRevision: HEAD
+  syncPolicy:
+    automated:
+      prune: true
