@@ -34,6 +34,17 @@ spec:
             - --mqtt_clientname=hcpy1
             - --ha-discovery
             - --discovery_file=/app/discovery.yaml
+          # The broker login, read by click (auto_envvar_prefix="HCPY") so the
+          # password stays out of the command line. hcpy prints it in its
+          # startup line all the same.
+          env:
+            - name: HCPY_MQTT_USERNAME
+              value: hcpy
+            - name: HCPY_MQTT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mqtt-credentials
+                  key: hcpy
           volumeMounts:
             - mountPath: /config/devices.json
               subPath: devices.json
