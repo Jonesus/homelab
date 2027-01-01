@@ -6,8 +6,7 @@ metadata:
   labels:
     app: paperless
 spec:
-  # 0 while the SQLite -> Postgres migration runs.
-  replicas: 0
+  replicas: 1
   selector:
     matchLabels:
       app: paperless
