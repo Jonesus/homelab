@@ -205,7 +205,6 @@ DNS work required.
 | AdGuard | `adguard.boiss.it` | `adguard.internal` |
 | ArgoCD | `argo.home` | `argo.internal` |
 | Calibre | `calibre.boiss.it` | `calibre.internal` |
-| Holvi proxy | `holvi.boiss.it` | `holvi.internal` |
 | Home Assistant | `hassio.boiss.it`, `hass.home` | `hass.internal` |
 | Immich | `immich.boiss.it`, `kuvat.palosuo.fi` | `immich.internal` |
 | Miniflux | `rss.boiss.it` | `rss.internal` |

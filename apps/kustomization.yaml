@@ -3,7 +3,6 @@ kind: Kustomization
 
 resources:
   - project.yaml
-  - holvi-proxy/app.yaml
   - calibre/app.yaml
   - redis/app.yaml
   - immich/app.yaml
