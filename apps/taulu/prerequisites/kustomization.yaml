@@ -3,3 +3,4 @@ kind: Kustomization
 
 resources:
   - api-secrets.sealed.yaml
+  - network-policy.yaml
