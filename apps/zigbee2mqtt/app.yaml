@@ -67,6 +67,25 @@ spec:
             capabilities:
               add: []
               drop: ["ALL"]
+          # Files written while z2m ran as root stay root's: fsGroup makes them
+          # group-writable, but z2m copies onto some (the settings backups) with
+          # copyFileSync, which chmods the target and fails unless it owns it.
+          # The directory is group-writable, so copy each such file and rename
+          # the copy over it to own it. Skips the two subPath mounts. Then run
+          # the image's own entrypoint and CMD (docker-entrypoint.sh, tini, node).
+          command:
+            - sh
+            - -c
+            - |
+              cd /app/data
+              for f in *; do
+                case "$f" in secret.yaml|configmap-configuration.yaml) continue;; esac
+                if [ -f "$f" ] && [ ! -O "$f" ]; then
+                  cp "$f" "$f.take" && mv -f "$f.take" "$f"
+                fi
+              done
+              cd /app
+              exec docker-entrypoint.sh /sbin/tini -- node index.js
           storage:
             enabled: true
             storageClassName: iscsi
