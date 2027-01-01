@@ -53,11 +53,10 @@ spec:
         - name: tmp
           emptyDir: {}
       securityContext:
-        # Non-root (65534, the owner of the image files). The sysctl, namespaced to
-        # this pod and allowed by the restricted Pod Security level, is what lets it
-        # bind 53 and 80: the binary has cap_net_bind_service as a file capability,
-        # which no_new_privs never grants. NET_BIND_SERVICE stays in the bounding
-        # set only because exec of that binary fails with EPERM without it.
+        # Non-root (65534, the owner of the image files). The binary carries
+        # cap_net_bind_service as a file capability, so NET_BIND_SERVICE has to stay
+        # in the bounding set or exec fails with EPERM; the pod-scoped sysctl makes
+        # binding 53 and 80 independent of that capability anyway.
         runAsNonRoot: true
         runAsUser: 65534
         runAsGroup: 65534
@@ -68,26 +67,3 @@ spec:
         sysctls:
           - name: net.ipv4.ip_unprivileged_port_start
             value: "0"
-      initContainers:
-        # TEMPORARY (2027-01-01): hands the data written while AdGuard ran as root to
-        # 65534, once. Remove after it has run; it is the only root container here.
-        - name: chown-data-once
-          image: adguard/adguardhome:v0.107.79@sha256:aba9e3bf0613be3ba3755e1fc311b126e2c24bec25e18b6483894a88283074f0
-          command:
-            - chown
-            - -R
-            - 65534:65534
-            - /data
-          securityContext:
-            runAsNonRoot: false
-            runAsUser: 0
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop:
-                - ALL
-              add:
-                - CHOWN
-                - DAC_OVERRIDE
-          volumeMounts:
-            - name: adguard-data
-              mountPath: /data
