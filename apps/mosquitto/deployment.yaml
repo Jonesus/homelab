@@ -17,9 +17,19 @@ spec:
       labels:
         app: mosquitto
     spec:
-      # The broker reads the password and ACL files after dropping to the mosquitto
-      # user, and warns (future versions refuse) when they are not owned by
-      # it. Secret and ConfigMap files are always root's, so copy them over.
+      # Everything runs as mosquitto (1883) from the start, rather than the broker
+      # starting as root and dropping to it.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1883
+        runAsGroup: 1883
+        fsGroup: 1883
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      # The broker warns (future versions refuse) when the password and ACL files
+      # are not owned by its user. Secret and ConfigMap files are always root's, so
+      # copy them over; running as 1883, the copies are owned by it.
       initContainers:
       - name: auth-files
         image: eclipse-mosquitto:2.1.2-alpine@sha256:860aeb5d63ce509508f6dcfb2bc8a1c1dd2bc60555b562b45ce90e52d8dabb0f
@@ -27,8 +37,13 @@ spec:
         - sh
         - -c
         - >-
-          install -o mosquitto -g mosquitto -m 0400 /secret/passwd /mosquitto/auth/passwd &&
-          install -o mosquitto -g mosquitto -m 0400 /config/acl /mosquitto/auth/acl
+          install -m 0400 /secret/passwd /mosquitto/auth/passwd &&
+          install -m 0400 /config/acl /mosquitto/auth/acl
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
         volumeMounts:
         - mountPath: /config
           name: config
@@ -44,6 +59,11 @@ spec:
         ports:
         - containerPort: 8883
         - containerPort: 9001
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
         volumeMounts:
         - mountPath: /mosquitto/config/mosquitto.conf
           subPath: mosquitto.conf
