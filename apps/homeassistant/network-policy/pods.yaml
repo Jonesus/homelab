@@ -70,9 +70,8 @@ spec:
           port: 6638
 ---
 # hcpy: the Home Connect dishwasher's local API (`devices.json`: one device,
-# its host is in the sealed devices.json). The dishwasher is an iot device:
-# 192.168.30.0/24 is the iot VLAN it moves to (vlan-plan §2), and .120 its
-# address until then; drop the /32 once it has moved.
+# its host is in the sealed devices.json). The dishwasher is on the iot VLAN,
+# 192.168.30.0/24, at .120 (vlan-plan §2, moved 2027-01-01).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -87,8 +86,6 @@ spec:
     - to:
         - ipBlock:
             cidr: 192.168.30.0/24
-        - ipBlock:
-            cidr: 192.168.1.120/32
       ports:
         - protocol: TCP
           port: 443
@@ -131,11 +128,9 @@ spec:
 # ---------------------------------------------------------------------------
 # ESPHome's dashboard: its two devices, and the internet for compiling.
 #
-# The devices it builds for are the two IR blasters, 192.168.1.139
-# (ir-blaster-livingroom) and 192.168.1.143 (ir-blaster-2), read off Home
-# Assistant's ESPHome entries. Both are iot devices moving to the iot VLAN,
-# 192.168.30.0/24 (vlan-plan §2), so the rule allows that subnet plus the two
-# current addresses; drop the /32s once they have moved. The dashboard's own addresses for them are
+# The devices it builds for are the two IR blasters, ir-blaster-livingroom and
+# ir-blaster-2, on the iot VLAN (192.168.30.0/24) at .139 and .143 (vlan-plan
+# §2; pinned there 2027-01-01 while they were offline). The dashboard's own addresses for them are
 # `<name>.local`, which does not resolve on the pod network, so an OTA push or a
 # log stream needs the IP typed in; these are those. BK72xx (LibreTiny) OTA is
 # 8892, the native API (logs) 6053, the web server 80. The other ESPHome devices
@@ -162,10 +157,6 @@ spec:
     - to:
         - ipBlock:
             cidr: 192.168.30.0/24
-        - ipBlock:
-            cidr: 192.168.1.139/32
-        - ipBlock:
-            cidr: 192.168.1.143/32
       ports:
         - protocol: TCP
           port: 8892
