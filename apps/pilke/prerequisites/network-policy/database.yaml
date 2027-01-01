@@ -40,7 +40,7 @@ spec:
                   # The venue hours sync's CronJobs, `../../app/venue-sources.yaml`.
                   # Left out, every run fails at its first query.
                   - pilke-venue-sources
-                  # The photo/text moderation service, `../../app/moderation.yaml`.
+                  # The photo/text moderation service, `../../app/deployment-moderation.yaml`.
                   # Left out, it crash-loops on its first query.
                   - pilke-moderation
       ports:
