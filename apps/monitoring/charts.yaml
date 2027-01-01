@@ -49,6 +49,24 @@ spec:
           namespaced: false
 
         server:
+          # Non-root and read-only. The TSDB written as root before is made
+          # group-writable by fsGroup once.
+          podSecurityContext:
+            enabled: true
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 2000
+            fsGroup: 2000
+            fsGroupChangePolicy: OnRootMismatch
+            seccompProfile:
+              type: RuntimeDefault
+          securityContext:
+            enabled: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+
           mode: deployment
           # Alerting history, not an archive. Thirty days covers "when did this
           # start" for anything the rules below fire on.
