@@ -87,6 +87,7 @@ spec:
                 - ALL
               add:
                 - CHOWN
+                - DAC_OVERRIDE
           volumeMounts:
             - name: adguard-data
               mountPath: /data
