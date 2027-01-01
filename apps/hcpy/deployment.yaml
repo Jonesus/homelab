@@ -25,7 +25,24 @@ spec:
           # hc2mqtt.py directly with explicit flags instead. WORKDIR is /app
           # in the upstream image, so the bundled discovery.yaml is reachable
           # at /app/discovery.yaml.
-          command: ["python3", "hc2mqtt.py"]
+          #
+          # hc2mqtt.py click.echo()s every option, the MQTT password included,
+          # in its "Hello ..." startup line, with no flag or log level to stop
+          # it. Start it through a tiny wrapper that swaps click.echo for one
+          # that masks the password, then calls the same entry point.
+          command:
+            - python3
+            - -c
+            - |
+              import os, click, hc2mqtt
+              pw = os.environ.get("HCPY_MQTT_PASSWORD") or ""
+              echo = click.echo
+              def redacting_echo(message=None, *a, **kw):
+                  if pw and isinstance(message, str):
+                      message = message.replace(pw, "***")
+                  return echo(message, *a, **kw)
+              click.echo = redacting_echo
+              hc2mqtt.hc2mqtt(auto_envvar_prefix="HCPY")
           args:
             - --devices_file=/config/devices.json
             - --mqtt_host=mosquitto.homeassistant.svc.cluster.local
@@ -35,8 +52,8 @@ spec:
             - --ha-discovery
             - --discovery_file=/app/discovery.yaml
           # The broker login, read by click (auto_envvar_prefix="HCPY") so the
-          # password stays out of the command line. hcpy prints it in its
-          # startup line all the same.
+          # password stays out of the command line (the wrapper above masks it
+          # in the startup line).
           env:
             - name: HCPY_MQTT_USERNAME
               value: hcpy
