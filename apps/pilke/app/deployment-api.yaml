@@ -24,9 +24,11 @@ spec:
       labels:
         app: pilke-api
     spec:
-      # No volumes: these pods write nothing to disk. Photographs go to Garage
-      # over S3, sessions and the task queue are in Postgres, and the collected
-      # static is baked into the image.
+      # No persistent volumes: these pods write nothing to disk. Photographs go
+      # to Garage over S3, sessions and the task queue are in Postgres, and the
+      # collected static is baked into the image. The root filesystem is
+      # read-only; /tmp is an emptyDir for gunicorn's worker heartbeat files and
+      # anything else that wants a scratch file.
       #
       # `runAsNonRoot` needs no `runAsUser` beside it: the image's `USER` is
       # numeric (1000:1000, pinned in the Dockerfile), which is the only thing
@@ -143,6 +145,7 @@ spec:
             periodSeconds: 30
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop:
                 - ALL
@@ -153,4 +156,10 @@ spec:
             limits:
               cpu: "2"
               memory: 1Gi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
       restartPolicy: Always
