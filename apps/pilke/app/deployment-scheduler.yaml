@@ -108,6 +108,7 @@ spec:
             capabilities:
               drop:
                 - ALL
+            readOnlyRootFilesystem: true
           resources:
             requests:
               cpu: 50m
@@ -115,4 +116,11 @@ spec:
             limits:
               cpu: "1"
               memory: 512Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
       restartPolicy: Always
+      volumes:
+        # Read-only root filesystem; /tmp is the only scratch space.
+        - name: tmp
+          emptyDir: {}
