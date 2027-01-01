@@ -90,6 +90,15 @@ dig calibre.internal @192.168.1.209
 # calibre.internal.   ...   IN  A  192.168.1.208
 ```
 
+#### Rate limit (also PVC-only)
+
+AdGuard sees real client IPs, and the default `ratelimit: 20` with
+`ratelimit_subnet_len_ipv4: 24` puts the whole LAN in one 20 qps bucket (about
+half of a 20-way parallel burst timed out). `AdGuardHome.yaml` on the PVC now
+has `ratelimit: 300` and `ratelimit_subnet_len_ipv4: 32`, so each client gets
+its own 300 qps. Don't put CIDRs in `ratelimit_whitelist`: v0.107.79 accepts
+only single IPs there and refuses to start if it sees a CIDR.
+
 ### 3. Apply MikroTik DHCP changes
 
 ```bash
