@@ -26,6 +26,7 @@ spec:
             runAsUser: 1000
             runAsGroup: 1000
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
         zigbee2mqtt:
@@ -64,9 +65,17 @@ spec:
           securityContext:
             privileged: false
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               add: []
               drop: ["ALL"]
+          # Read-only root; z2m writes only its data volume, /tmp is scratch.
+          volumes:
+            - name: tmp
+              emptyDir: {}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
           # Files written while z2m ran as root stay root's: fsGroup makes them
           # group-writable, but z2m copies onto some (the settings backups) with
           # copyFileSync, which chmods the target and fails unless it owns it.
