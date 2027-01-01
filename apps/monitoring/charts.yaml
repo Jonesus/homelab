@@ -453,6 +453,9 @@ spec:
             syslog.listenAddr.udp: ":5514"
             # For messages whose timestamp carries no offset.
             syslog.timezone: Europe/Helsinki
+            # TEMPORARY: /delete/* to purge accidentally logged key material;
+            # revert once the delete task has finished.
+            delete.enable: "true"
 
           persistentVolume:
             enabled: true
