@@ -4,7 +4,6 @@ metadata:
   name: mosquitto
   namespace: homeassistant
   annotations:
-    metallb.universe.tf/loadBalancerIPs: "192.168.1.211"
     lbipam.cilium.io/ips: "192.168.1.211"
 spec:
   type: LoadBalancer

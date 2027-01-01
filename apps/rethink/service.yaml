@@ -4,7 +4,6 @@ metadata:
   name: rethink
   namespace: homeassistant
   annotations:
-    metallb.universe.tf/loadBalancerIPs: "192.168.1.212"
     lbipam.cilium.io/ips: "192.168.1.212"
 spec:
   type: LoadBalancer

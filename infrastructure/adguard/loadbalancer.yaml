@@ -12,11 +12,9 @@ metadata:
   namespace: adguard
   annotations:
     argocd.argoproj.io/sync-options: ServerSideApply=true
-    metallb.universe.tf/loadBalancerIPs: 192.168.1.209
     lbipam.cilium.io/ips: 192.168.1.209
 spec:
   externalTrafficPolicy: Local
-  loadBalancerIP: 192.168.1.209
   selector:
     app: adguard
   ports:

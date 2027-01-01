@@ -3,14 +3,13 @@
 # ClusterIP and the devices sit outside the cluster.
 #
 # `externalTrafficPolicy: Local` keeps the sender's address, so VictoriaLogs'
-# `remote_ip` field says which device a line came from; MetalLB then announces
+# `remote_ip` field says which device a line came from; Cilium then announces
 # the address from the node running the pod.
 apiVersion: v1
 kind: Service
 metadata:
   name: vlsingle-monitoring-syslog
   annotations:
-    metallb.universe.tf/loadBalancerIPs: "192.168.1.213"
     lbipam.cilium.io/ips: "192.168.1.213"
 spec:
   type: LoadBalancer

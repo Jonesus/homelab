@@ -5,8 +5,6 @@ resources:
   - argocd/app.yaml
   - cilium/app.yaml
   - cilium/resources.yaml
-  - metallb/app.yaml
-  - metallb/resources.yaml
   - ingress-nginx/app.yaml
   - sealed-secrets/app.yaml
   - external-dns/app.yaml
