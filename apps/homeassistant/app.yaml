@@ -10,68 +10,73 @@ spec:
     namespace: homeassistant
     server: https://kubernetes.default.svc
   project: apps
-  source:
-    chart: home-assistant
-    repoURL: http://pajikos.github.io/home-assistant-helm-chart/
-    targetRevision: 0.3.25
-    helm:
-      releaseName: home-assistant
-      valuesObject:
-        image:
-          tag: "2026.12.2"
+  sources:
+    - chart: home-assistant
+      repoURL: http://pajikos.github.io/home-assistant-helm-chart/
+      targetRevision: 0.3.25
+      helm:
+        releaseName: home-assistant
+        valuesObject:
+          image:
+            tag: "2026.12.2"
 
-        ingress:
-          enabled: true
-          className: "nginx"
-          annotations:
-            cert-manager.io/cluster-issuer: "letsencrypt-prod"
-            nginx.ingress.kubernetes.io/proxy-body-size: 100m
-          tls:
-            - secretName: homeassistant-cluster-tls
-              hosts:
-                - hassio.boiss.it
-          hosts:
-            - host: hassio.boiss.it
-              paths:
-                - path: /
-                  pathType: ImplementationSpecific
+          ingress:
+            enabled: true
+            className: "nginx"
+            annotations:
+              cert-manager.io/cluster-issuer: "letsencrypt-prod"
+              nginx.ingress.kubernetes.io/proxy-body-size: 100m
+            tls:
+              - secretName: homeassistant-cluster-tls
+                hosts:
+                  - hassio.boiss.it
+            hosts:
+              - host: hassio.boiss.it
+                paths:
+                  - path: /
+                    pathType: ImplementationSpecific
 
-        # On the host network so LAN devices can reach HA directly: WiiM and
-        # other UPnP devices push events to HA's callback address, and
-        # zeroconf/SSDP discovery needs multicast on the LAN.
-        hostNetwork: true
-        dnsPolicy: ClusterFirstWithHostNet
+          # On the host network so LAN devices can reach HA directly: WiiM and
+          # other UPnP devices push events to HA's callback address, and
+          # zeroconf/SSDP discovery needs multicast on the LAN.
+          hostNetwork: true
+          dnsPolicy: ClusterFirstWithHostNet
 
-        configuration:
-          enabled: true
-          forceInit: false
+          configuration:
+            enabled: true
+            forceInit: false
 
-        podSecurityContext:
-          fsGroup: 1000
-          fsGroupChangePolicy: OnRootMismatch
+          podSecurityContext:
+            fsGroup: 1000
+            fsGroupChangePolicy: OnRootMismatch
 
-        addons:
-          codeserver:
-            enabled: false
-            resources:
-              requests:
-                cpu: 50m
-                memory: 128Mi
-              limits:
-                cpu: 500m
-                memory: 256Mi
+          addons:
+            codeserver:
+              enabled: false
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  cpu: 500m
+                  memory: 256Mi
 
-        persistence:
-          enabled: true
-          storageClass: iscsi
+          persistence:
+            enabled: true
+            storageClass: iscsi
 
-        resources:
-          requests:
-            cpu: 200m
-            memory: 1Gi
-          limits:
-            cpu: 1
-            memory: 2Gi
+          resources:
+            requests:
+              cpu: 200m
+              memory: 1Gi
+            limits:
+              cpu: 1
+              memory: 2Gi
+    # The LoadBalancer at 192.168.1.214 (manifests/loadbalancer.yaml): the
+    # chart's additionalServices cannot set externalTrafficPolicy.
+    - repoURL: https://github.com/jonesus/homelab
+      path: apps/homeassistant/manifests
+      targetRevision: HEAD
   syncPolicy:
     automated:
       prune: true
