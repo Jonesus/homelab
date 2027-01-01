@@ -1,0 +1,92 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cilium
+  namespace: argocd
+  # No resources-finalizer, unlike the other apps: this is the cluster's CNI.
+  # Deleting the Application (or dropping it from the kustomization, which the
+  # `infrastructure` app prunes) must orphan Cilium, not uninstall it and take
+  # every pod's network down with it.
+spec:
+  destination:
+    namespace: kube-system
+    server: https://kubernetes.default.svc
+  project: default
+  source:
+    chart: cilium
+    repoURL: https://helm.cilium.io/
+    targetRevision: 1.20.6
+    helm:
+      releaseName: cilium
+      # Talos-specific values follow docs.siderolabs.com, "Deploy Cilium CNI"
+      # (kube-proxy-free variant). The Talos machine config has
+      # `cluster.network.cni.name: none` and `cluster.proxy.disabled: true`;
+      # see ~/code/kube/talos/main.tf.
+      valuesObject:
+        # Pod CIDRs come from the nodes' spec.podCIDR (10.244.0.0/16 split
+        # into /24s by kube-controller-manager), the same ranges Flannel used.
+        ipam:
+          mode: kubernetes
+        kubeProxyReplacement: true
+        # KubePrism: a local API server load balancer on every Talos node, so
+        # the agent can reach the API before service routing exists.
+        k8sServiceHost: localhost
+        k8sServicePort: 7445
+        # Talos mounts cgroup2 and bpffs itself and forbids module loading
+        # (no SYS_MODULE in the agent's capabilities).
+        cgroup:
+          autoMount:
+            enabled: false
+          hostRoot: /sys/fs/cgroup
+        securityContext:
+          capabilities:
+            ciliumAgent:
+              - CHOWN
+              - KILL
+              - NET_ADMIN
+              - NET_RAW
+              - IPC_LOCK
+              - SYS_ADMIN
+              - SYS_RESOURCE
+              - DAC_OVERRIDE
+              - FOWNER
+              - SETGID
+              - SETUID
+            cleanCiliumState:
+              - NET_ADMIN
+              - SYS_ADMIN
+              - SYS_RESOURCE
+        # VXLAN overlay between the nodes, as with Flannel. Port 8473, not the
+        # default 8472: during the migration Flannel's leftover flannel.1
+        # device held 8472 until each node rebooted. Nothing else depends on
+        # the number, so it stays.
+        routingMode: tunnel
+        tunnelProtocol: vxlan
+        tunnelPort: 8473
+        bpf:
+          # Talos `forwardKubeDNSToHost` sends CoreDNS upstream queries to the
+          # host DNS at 169.254.116.108; that breaks with BPF masquerading and
+          # BPF host routing. Keep both on the kernel stack (iptables
+          # masquerade is the default when bpf.masquerade is off).
+          masquerade: false
+          hostLegacyRouting: true
+        # MetalLB (FRR mode, L2) owns LoadBalancer IPs and their ARP. Keep
+        # Cilium's LB IPAM and L2 announcements off so the two never compete
+        # for a Service. Cilium's kube-proxy replacement still implements the
+        # Services, including externalTrafficPolicy: Local on ingress-nginx.
+        defaultLBServiceIPAM: none
+        l2announcements:
+          enabled: false
+        hubble:
+          enabled: true
+          relay:
+            enabled: true
+          tls:
+            auto:
+              # `helm` (the default) mints new certificates on every render,
+              # which Argo CD would show as a permanent diff.
+              method: cronJob
+  # Not automated: Cilium was installed by hand during the Flannel migration
+  # and adopted here afterwards. Sync manually after reviewing the diff; a bad
+  # CNI change takes down every pod, so it should not roll out unattended.
+  syncPolicy: {}
