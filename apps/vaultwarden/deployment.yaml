@@ -31,6 +31,8 @@ spec:
                   key: admin-token
             - name: WEBSOCKET_ENABLED
               value: "true"
+            - name: SIGNUPS_ALLOWED
+              value: "false"
           securityContext:
             privileged: false
           volumeMounts:
