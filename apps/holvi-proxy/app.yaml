@@ -19,3 +19,9 @@ spec:
       prune: true
     syncOptions:
       - CreateNamespace=true
+    # Every pod here meets the restricted Pod Security level (2027-01-01).
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/audit: restricted
+        pod-security.kubernetes.io/warn: restricted

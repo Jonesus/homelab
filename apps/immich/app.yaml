@@ -145,3 +145,10 @@ spec:
       prune: true
     syncOptions:
       - CreateNamespace=true
+    # Baseline, not restricted: immich-server still runs as root, as the owner
+    # of the root-owned library on the NAS. Warn and audit stay at restricted.
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: baseline
+        pod-security.kubernetes.io/audit: restricted
+        pod-security.kubernetes.io/warn: restricted

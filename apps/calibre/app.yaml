@@ -19,3 +19,11 @@ spec:
       prune: true
     syncOptions:
       - CreateNamespace=true
+    # Baseline, not restricted: calibre-web still starts as root for the
+    # universal-calibre Docker mod (see calibre/deployment.yaml). Warn and audit
+    # stay at restricted so anything else that slips is visible.
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: baseline
+        pod-security.kubernetes.io/audit: restricted
+        pod-security.kubernetes.io/warn: restricted
