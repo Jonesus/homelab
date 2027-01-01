@@ -8,3 +8,4 @@ resources:
   - ingress.yaml
   - ingress-internal.yaml
   - service.yaml
+  - network-policy.yaml

@@ -1,0 +1,124 @@
+# NetworkPolicies for `adguard`: default deny both ways, DNS, ingress-nginx in on
+# the pod port, and what the app dials out to. Read off Hubble flows under
+# Cilium 1.20. A new workload in `adguard` needs its own rules here.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: adguard
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dns-egress
+  namespace: adguard
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: adguard-from-ingress-nginx
+  namespace: adguard
+spec:
+  podSelector:
+    matchLabels:
+      app: adguard
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 80
+---
+# Upstream resolution and filter-list updates: plain DNS to the upstreams on 53
+# (UDP, and TCP for truncated answers) and DNS-over-HTTPS plus the lists on 443.
+# Public addresses only: the LAN, the NAS boxes and the cluster stay closed.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: adguard-internet-egress
+  namespace: adguard
+spec:
+  podSelector:
+    matchLabels:
+      app: adguard
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 53
+        - protocol: UDP
+          port: 53
+---
+# ---------------------------------------------------------------------------
+# ⚠️ THE LAN'S DNS. Every LAN client resolves through 192.168.1.209 (the
+# DHCP-advertised primary; the router is the fallback), so this is the rule
+# that, if wrong, takes name resolution away from the whole house, quietly,
+# because clients fall back to the router and mostly keep working.
+#
+# `world` rather than an ipBlock of 192.168.0.0/16. The LoadBalancer is
+# `externalTrafficPolicy: Local` today, so clients do arrive with their own LAN
+# addresses and an ipBlock would match; but with `Cluster` semantics (which a
+# replacement LoadBalancer implementation may bring) a client reaches the pod
+# across the tunnel as `world` with a SNATed source, and an ipBlock would then
+# drop every query. `world` holds either way, and .209 is not reachable from
+# outside the LAN (the router forwards only 80/443, to ingress-nginx).
+# ---------------------------------------------------------------------------
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: dns-from-lan
+  namespace: adguard
+spec:
+  endpointSelector:
+    matchLabels:
+      app: adguard
+  ingress:
+    - fromEntities:
+        - world
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
