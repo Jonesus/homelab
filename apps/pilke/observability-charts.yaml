@@ -53,6 +53,12 @@ spec:
         useLegacyNaming: false
 
         server:
+          # The chart already runs it non-root and read-only; this adds the seccomp
+          # profile the restricted Pod Security level also wants.
+          podSecurityContext:
+            seccompProfile:
+              type: RuntimeDefault
+
           # 30 days, and one retention covers everything the store holds. This
           # is the number the privacy policy publishes, so it is a privacy
           # control expressed as a flag — not a disk setting to tune when the
@@ -135,6 +141,12 @@ spec:
         useLegacyNaming: false
 
         server:
+          # The chart already runs it non-root and read-only; this adds the seccomp
+          # profile the restricted Pod Security level also wants.
+          podSecurityContext:
+            seccompProfile:
+              type: RuntimeDefault
+
           # The same thirty days. Two stores, two flags, one published number:
           # a trace kept longer than the log line beside it is a promise broken
           # in the half nobody checks.
