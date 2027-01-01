@@ -62,11 +62,15 @@ spec:
                 secretKeyRef:
                   name: mqtt-credentials
                   key: hcpy
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
           volumeMounts:
             - mountPath: /config/devices.json
               subPath: devices.json
               name: devices
               readOnly: true
+            - name: tmp
+              mountPath: /tmp
           resources:
             requests:
               cpu: 50m
@@ -74,7 +78,21 @@ spec:
             limits:
               cpu: 200m
               memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
       volumes:
         - name: devices
           secret:
             secretName: hcpy-devices
+        - name: tmp
+          emptyDir: {}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
