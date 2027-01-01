@@ -129,6 +129,29 @@ data:
               summary: "{{ $labels.namespace }}/{{ $labels.cronjob }}: the last run failed; kubectl -n {{ $labels.namespace }} get jobs"
 
       # ---------------------------------------------------------------------
+      # Not a backup, but the same kube-state-metrics signal as BackupJobFailed.
+      - name: pilke-jobs
+        interval: 1m
+        rules:
+          # pilke-venue-sources-weekly (Mondays 06:00) and -google (the 1st,
+          # 09:00), both backoffLimit 0: one failed pod is a failed run, and the
+          # next chance is a week or a month away. Resolves when a run succeeds,
+          # e.g. `kubectl -n pilke create job --from=cronjob/<name> sources-now`.
+          - alert: VenueSourcesRunFailed
+            expr: |
+              (
+                kube_cronjob_status_last_schedule_time{namespace="pilke", cronjob=~"pilke-venue-sources-.+"}
+                  > kube_cronjob_status_last_successful_time
+              )
+                and on (namespace, cronjob)
+              kube_cronjob_status_active == 0
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "{{ $labels.namespace }}/{{ $labels.cronjob }}: the last venue-sources run failed; kubectl -n {{ $labels.namespace }} get jobs -l app=pilke-venue-sources"
+
+      # ---------------------------------------------------------------------
       - name: stores
         interval: 1m
         rules:
