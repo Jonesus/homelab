@@ -40,6 +40,16 @@ spec:
             # devices and across config tweaks.
             - name: CCACHE_DIR
               value: /config/.ccache
+            - name: HOME
+              value: /home/esphome
+            # The config repo and cloned external components on the PVC are root-owned
+            # from before; without this git refuses them as "dubious ownership".
+            - name: GIT_CONFIG_COUNT
+              value: "1"
+            - name: GIT_CONFIG_KEY_0
+              value: safe.directory
+            - name: GIT_CONFIG_VALUE_0
+              value: '*'
           volumeMounts:
             - name: config
               mountPath: /config
@@ -55,6 +65,8 @@ spec:
               mountPath: /config/ir-blaster-2.yaml
               subPath: ir-blaster-2.yaml
               readOnly: true
+            - name: home
+              mountPath: /home/esphome
           readinessProbe:
             httpGet:
               path: /
@@ -74,6 +86,11 @@ spec:
               # Compiles are bursty and single-run; give them room.
               cpu: "4"
               memory: 4Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
       volumes:
         - name: config
           persistentVolumeClaim:
@@ -84,3 +101,18 @@ spec:
         - name: devices
           configMap:
             name: esphome-devices
+        - name: home
+          emptyDir: {}
+      securityContext:
+        # Non-root. The config volume, written as root before, is made group-writable
+        # once by fsGroup. The image HOME (/root) is root-only, so HOME is an emptyDir.
+        # The dashboard ping uses unprivileged ICMP sockets, which the pod ping_group_range
+        # already allows. Root filesystem left writable: PlatformIO and the toolchains it
+        # fetches write in places that are hard to enumerate.
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
