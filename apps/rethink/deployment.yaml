@@ -15,6 +15,32 @@ spec:
       labels:
         app: rethink
     spec:
+      # config.json is a ConfigMap (public) without the broker password; fill
+      # it in from the mqtt-credentials secret into a memory-backed volume.
+      initContainers:
+        - name: render-config
+          image: ghcr.io/anszom/rethink:dev@sha256:5c1f35ff61764335089c989787ce9e1f5dbb210d10bc299a3179b2db3e6ef24e
+          command:
+            - node
+            - -e
+            - |
+              const fs = require('fs');
+              const c = JSON.parse(fs.readFileSync('/template/config.json'));
+              c.homeassistant.mqtt_user = 'rethink';
+              c.homeassistant.mqtt_pass = process.env.MQTT_PASSWORD;
+              fs.writeFileSync('/rendered/config.json', JSON.stringify(c, null, 2));
+          env:
+            - name: MQTT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mqtt-credentials
+                  key: rethink
+          volumeMounts:
+            - mountPath: /template
+              name: config
+              readOnly: true
+            - mountPath: /rendered
+              name: rendered-config
       containers:
         - name: rethink
           # ghcr.io/anszom/rethink has only a `:dev` tag — no `:latest` is
@@ -38,7 +64,7 @@ spec:
             # the image's default in-place.
             - mountPath: /app/config.json
               subPath: config.json
-              name: config
+              name: rendered-config
               readOnly: true
             # NOTE: the LG washer/dryer combo (CV74J7S2QA → F_VB_F___W.B_2QEUK)
             # handler was mainlined into anszom/rethink, so it now ships in the
@@ -57,6 +83,9 @@ spec:
         - name: config
           configMap:
             name: rethink-config
+        - name: rendered-config
+          emptyDir:
+            medium: Memory
         - name: state
           persistentVolumeClaim:
             claimName: rethink-state-pvc
