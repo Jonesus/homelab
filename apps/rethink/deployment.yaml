@@ -80,6 +80,8 @@ spec:
               name: state
             - name: tmp
               mountPath: /tmp
+            - name: data
+              mountPath: /app/data
           resources:
             requests:
               cpu: 100m
@@ -104,6 +106,9 @@ spec:
           persistentVolumeClaim:
             claimName: rethink-state-pvc
         - name: tmp
+          emptyDir: {}
+        # The entrypoint copies config.json here before starting.
+        - name: data
           emptyDir: {}
       securityContext:
         runAsNonRoot: true
