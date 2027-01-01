@@ -58,7 +58,10 @@ spec:
         - protocol: TCP
           port: 3000
 ---
-# taulu-api's nightly refresh (`REFRESH_HOUR`) from its upstream APIs.
+# taulu-api's nightly refresh (`REFRESH_HOUR`) pulls from Immich, through its
+# public name (`IMMICH_BASE_URL`, kuvat.palosuo.fi, which resolves to the public
+# address and hairpins back into ingress-nginx), so it is public 443 and not a
+# rule to the `immich` namespace.
 # Public addresses only: the LAN, the NAS boxes and the cluster stay closed.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
