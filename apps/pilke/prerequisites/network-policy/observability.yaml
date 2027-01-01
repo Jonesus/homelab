@@ -33,6 +33,8 @@ spec:
                   - pilke-worker
                   - pilke-scheduler
                   - pilke-migrate
+                  # Seen in Hubble, and in no list when these were written.
+                  - pilke-moderation
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: pilke-logs
@@ -118,20 +120,9 @@ spec:
       ports:
         - protocol: TCP
           port: 10428
-    # The dashboard sidecar watches ConfigMaps through the API. The address
-    # reasoning, and the Cilium caveat, are in `database-egress.yaml`.
-    - to:
-        - ipBlock:
-            cidr: 192.168.1.0/24
-      ports:
-        - protocol: TCP
-          port: 6443
-    - to:
-        - ipBlock:
-            cidr: 10.96.0.1/32
-      ports:
-        - protocol: TCP
-          port: 443
+    # The dashboard sidecar watches ConfigMaps through the API. Under Cilium
+    # that is not expressible here (an ipBlock never matches a node), so it is
+    # `grafana-kube-apiserver` in `cilium.yaml`.
     # ⚠️ The logs datasource plugin is downloaded from grafana.com at every pod
     # start (`plugins:` in the chart values), so without this Grafana does not
     # become ready after its next restart. Same shape as the application's
@@ -238,16 +229,9 @@ spec:
       ports:
         - protocol: TCP
           port: 9093
-  egress:
-    # The Service is `home-assistant:8080`; the pod listens on 8123, and the
-    # pod's port is what a policy sees.
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: homeassistant
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: home-assistant
-      ports:
-        - protocol: TCP
-          port: 8123
+  # ⚠️ NOTHING HERE, AND THAT IS NOT THE WHOLE STORY. Home Assistant runs with
+  # hostNetwork, so its webhook (the Service is `home-assistant:8080`, the
+  # endpoint is the node address on 8123) is a node as far as Cilium is
+  # concerned, and no selector or ipBlock in this API matches a node. The
+  # rule is `alertmanager-home-assistant` in `cilium.yaml`.
+  egress: []

@@ -50,18 +50,19 @@ resources:
   - database.yaml
   - stores.yaml
   # -------------------------------------------------------------------------
-  # ⚠️ STAGE 2 IS NOT LISTED YET, ON PURPOSE. It is the namespace-wide default
-  # deny for both directions plus every allow rule that makes it survivable,
-  # and the five files go in together, in one commit, after stage 1 has been
-  # checked against the live cluster. One of them alone is an outage: the
-  # default deny without `dns.yaml` stops every name lookup in the namespace.
-  # The order of checks is in `../../README.md`.
-  #
-  # - default-deny.yaml
-  # - dns.yaml
-  # - database-egress.yaml
-  # - app.yaml
-  # - observability.yaml
+  # STAGE 2, live since Cilium 1.20 enforces it: the namespace-wide default
+  # deny for both directions plus every allow rule that makes it survivable.
+  # They go and come back together: one of them alone is an outage (the
+  # default deny without `dns.yaml` stops every name lookup in the namespace).
+  # The allow rules were checked against Hubble flows before going live.
+  # `cilium.yaml` holds the three whose other end is a node, which a standard
+  # NetworkPolicy cannot match under Cilium.
   # -------------------------------------------------------------------------
+  - default-deny.yaml
+  - dns.yaml
+  - database-egress.yaml
+  - app.yaml
+  - observability.yaml
+  - cilium.yaml
 
 namespace: pilke

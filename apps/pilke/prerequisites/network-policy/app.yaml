@@ -30,7 +30,7 @@ spec:
           port: 8000
 ---
 # ---------------------------------------------------------------------------
-# Out, for all four: the database and the collector.
+# Out, for the application processes: the database and the collector.
 # ---------------------------------------------------------------------------
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -49,6 +49,11 @@ spec:
           - pilke-migrate
           # The venue hours sync, `../../app/venue-sources.yaml`.
           - pilke-venue-sources
+          # The photo moderation worker, `../../app/deployment-moderation.yaml`.
+          # Added after the rest of this file was written, and missed once
+          # already in stage 1. Its third egress, the object store, is
+          # `pilke-moderation-egress` below.
+          - pilke-moderation
   policyTypes:
     - Egress
   egress:
@@ -109,16 +114,17 @@ spec:
     # ⚠️ THE THIRD PARTIES, AS AN ADDRESS RANGE, BECAUSE A NETWORKPOLICY HAS NO
     # HOSTNAMES. What the backend calls, read from treffit-backend:
     #
-    #   gateway.seven.io     SMS (`SevenSmsBackend`, the one selected)
-    #   gatewayapi.eu        SMS (`GatewayApiSmsBackend`, the fallback)
+    #   gatewayapi.eu        SMS (`GatewayApiSmsBackend`, the one `pilke-config` selects)
+    #   gateway.seven.io     SMS (`SevenSmsBackend`, the alternative)
     #   api.poststack.dev    mail and the safety alert (`PostStack*Backend`)
     #   exp.host             push and push receipts (`ExpoPushBackend`)
+    #   verification.didit.me  identity verification (`DIDIT_API_KEY`)
     #
     # All HTTPS, all on 443, and all behind CDNs whose addresses move, so the
-    # rule is "port 443 anywhere on the internet" rather than four addresses
+    # rule is "port 443 anywhere on the internet" rather than five addresses
     # that would be wrong by next month. What it does close is everything
     # private: the LAN, the NAS boxes, the router, and every pod and Service
-    # in the cluster that is not named above. Narrowing it to the four names
+    # in the cluster that is not named above. Narrowing it to the five names
     # needs an FQDN-aware policy, which is Cilium's `toFQDNs` and not this API.
     - to:
         - ipBlock:
@@ -132,6 +138,33 @@ spec:
       ports:
         - protocol: TCP
           port: 443
+---
+# The moderation worker reads each new photograph back from the object store
+# (the same `MEDIA_STORAGE_OPTIONS` as the API) and writes nothing there. It has
+# no third party: both models are baked into its image. DNS is `dns.yaml`'s, the
+# database and the collector are `pilke-app-egress`'s.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pilke-moderation-egress
+  namespace: pilke
+spec:
+  podSelector:
+    matchLabels:
+      app: pilke-moderation
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: garage
+          podSelector:
+            matchLabels:
+              app: garage
+      ports:
+        - protocol: TCP
+          port: 3900
 ---
 # ---------------------------------------------------------------------------
 # cert-manager's HTTP-01 solver, which renews `pilke-tls` for `api.pilke.app`.
