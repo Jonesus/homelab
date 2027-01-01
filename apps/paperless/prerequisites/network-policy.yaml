@@ -58,11 +58,8 @@ spec:
         - protocol: TCP
           port: 8000
 ---
-# ⚠️ Paperless runs on its built-in SQLite today: `PAPERLESS_DBURL` is not a
-# setting paperless-ngx reads (it wants PAPERLESS_DBHOST and friends), so the
-# CNPG cluster below is unused and Hubble shows no paperless -> Postgres flow.
-# The 5432 rule is kept so that fixing the variable is not also a policy
-# change. Redis is the shared one in `redis`. No mail accounts, no internet.
+# Paperless uses the CNPG cluster below (PAPERLESS_DBHOST), since the move off
+# SQLite on 2027-01-02. Redis is the shared one in `redis`. No mail accounts, no internet.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

@@ -6,7 +6,8 @@ metadata:
   labels:
     app: paperless
 spec:
-  replicas: 1
+  # 0 while the SQLite -> Postgres migration runs.
+  replicas: 0
   selector:
     matchLabels:
       app: paperless
@@ -22,11 +23,23 @@ spec:
             - containerPort: 8000
               name: http
           env:
-            - name: PAPERLESS_DBURL
+            # The CNPG cluster in prerequisites/database.yaml.
+            - name: PAPERLESS_DBENGINE
+              value: postgresql
+            - name: PAPERLESS_DBHOST
+              value: paperless-postgres-rw
+            - name: PAPERLESS_DBNAME
+              value: paperless
+            - name: PAPERLESS_DBUSER
               valueFrom:
                 secretKeyRef:
                   name: paperless-postgres-user
-                  key: PAPERLESS_DBURL
+                  key: username
+            - name: PAPERLESS_DBPASS
+              valueFrom:
+                secretKeyRef:
+                  name: paperless-postgres-user
+                  key: password
             - name: PAPERLESS_SECRET_KEY
               valueFrom:
                 secretKeyRef:

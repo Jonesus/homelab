@@ -15,6 +15,9 @@ spec:
       - name: paperless
         superuser: false
         login: true
+        # The operator keeps the role password equal to this Secret.
+        passwordSecret:
+          name: paperless-postgres-user
 
   bootstrap:
     initdb:
