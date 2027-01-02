@@ -8,6 +8,7 @@ resources:
   - ingress.yaml
   - ingress-internal.yaml
   - ingress-admin.yaml
+  - httproute.yaml
   - admin-token.sealed.yaml
   - network-policy.yaml
 

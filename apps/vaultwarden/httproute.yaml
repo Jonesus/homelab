@@ -1,0 +1,48 @@
+# vault.boiss.it on the public Gateway, vault.internal on the internal one
+# (infrastructure/gateway). Websocket notifications (/notifications/hub) need
+# nothing extra: Cilium's Envoy passes Upgrade: websocket through.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: vaultwarden
+  namespace: vaultwarden
+spec:
+  parentRefs:
+    - name: public
+      namespace: gateway
+  hostnames:
+    - vault.boiss.it
+  rules:
+    # The admin page is not public: send it to the LAN name, which resolves
+    # only on the LAN (router DNS) and is served only by the internal
+    # Gateway. ingress-nginx allowlisted the LAN here instead; a Gateway has no
+    # source-address match.
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /admin
+      filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            hostname: vault.internal
+            statusCode: 302
+    - backendRefs:
+        - name: vaultwarden
+          port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: vaultwarden-internal
+  namespace: vaultwarden
+spec:
+  parentRefs:
+    - name: internal
+      namespace: gateway
+  hostnames:
+    - vault.internal
+  rules:
+    - backendRefs:
+        - name: vaultwarden
+          port: 80
