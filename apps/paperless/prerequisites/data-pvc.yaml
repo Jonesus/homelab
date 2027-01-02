@@ -1,0 +1,16 @@
+# PAPERLESS_DATA_DIR (the Whoosh index, celerybeat-schedule.db, the classifier,
+# logs), on the TrueNAS over iSCSI since 2027-01-02: the index and celery beat
+# take file locks, which leaked nfsd4_lockowners on the QNAP's NFSv4 server.
+# media/ stays on the NFS volume. About 150 MB used at the move.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: paperless-data
+  namespace: paperless
+spec:
+  storageClassName: iscsi
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 2Gi

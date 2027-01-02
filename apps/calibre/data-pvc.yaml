@@ -1,0 +1,16 @@
+# calibre-web's /config (app.db) and the Calibre library (metadata.db), on the
+# TrueNAS over iSCSI since 2027-01-02. Both are SQLite, and SQLite's locks on the
+# QNAP's NFSv4 server leaked nfsd4_lockowners until the NAS ran out of memory.
+# About 0.5 GB used at the move.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: calibre-data
+  namespace: calibre
+spec:
+  storageClassName: iscsi
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi

@@ -4,6 +4,7 @@ kind: Kustomization
 resources:
   - share-pv.yaml
   - share-pvc.yaml
+  - data-pvc.yaml
   - deployment.yaml
   - service.yaml
   - ingress.yaml
