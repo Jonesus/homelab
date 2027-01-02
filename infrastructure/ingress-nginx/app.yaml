@@ -34,6 +34,13 @@ spec:
             # it (treffit-backend `client_address.py`); with `Cluster` they saw
             # only private addresses and counted nobody.
             externalTrafficPolicy: Local
+          extraArgs:
+            # Leave the Ingresses' status address alone when a pod stops. With
+            # the default (true) the outgoing leader clears it during every
+            # rollout, and external-dns (--policy=sync) deletes every public
+            # record until the new pod gets the lease and republishes it; that
+            # took the public names down for ~4 minutes on 2027-01-02.
+            update-status-on-shutdown: "false"
           config:
             # The defaults, written down because the login limits depend on them:
             # nginx sets X-Forwarded-For to the peer it accepted the connection
