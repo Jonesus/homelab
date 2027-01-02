@@ -13,3 +13,11 @@ rules:
   - apiGroups: [""]
     resources: ["nodes"]
     verbs: ["list", "watch"]
+  # --source=gateway-httproute: HTTPRoute hostnames, resolved against the
+  # Gateways they are accepted by; namespaces for allowedRoutes selectors.
+  - apiGroups: ["gateway.networking.k8s.io"]
+    resources: ["gateways", "httproutes"]
+    verbs: ["get", "watch", "list"]
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "watch", "list"]
