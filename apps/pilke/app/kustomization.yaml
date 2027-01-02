@@ -9,15 +9,10 @@ resources:
   # The photo moderation worker, on its own image (treffit-backend docs/moderation.md).
   - deployment-moderation.yaml
   - service.yaml
-  - ingress-internal.yaml
-  - assets-route.yaml
-  # ⚠️ These two make the API reachable from the internet. They arrived in the
-  # same commit that set SMS_BACKEND in the ConfigMap, which is what stops the
-  # login endpoint returning the one-time code in its response body. If either
-  # is ever removed, remove the other.
-  - ingress.yaml
-  - assets-route-public.yaml
-  # The same routes on the Gateways (ingress-nginx goes after the cutover).
+  # ⚠️ The API on the Gateways, and with api.pilke.app the API reachable from
+  # the internet. It goes with SMS_BACKEND in the ConfigMap, which is what stops
+  # the login endpoint returning the one-time code in its response body. If
+  # either is ever removed, remove the other.
   - httproute.yaml
   - db-dump.yaml
   # The weekly and monthly venue hours sync, and its volume.
@@ -79,7 +74,3 @@ configMapGenerator:
       # points at the testers' public TestFlight link, which opens the TestFlight
       # app. Remove this at launch and the backend's default App Store URL returns.
       - APP_STORE_URL_IOS=https://testflight.apple.com/join/Gsg3WQrU
-
-# Ingresses labelled ingress.boiss.it/lan-only get the LAN allowlist.
-components:
-  - ../../../components/lan-only

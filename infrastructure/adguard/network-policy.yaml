@@ -1,4 +1,4 @@
-# NetworkPolicies for `adguard`: default deny both ways, DNS, ingress-nginx in on
+# NetworkPolicies for `adguard`: default deny both ways, DNS, the Gateways in on
 # the pod port, and what the app dials out to. Read off Hubble flows under
 # Cilium 1.20. A new workload in `adguard` needs its own rules here.
 apiVersion: networking.k8s.io/v1
@@ -34,29 +34,6 @@ spec:
           port: 53
         - protocol: TCP
           port: 53
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: adguard-from-ingress-nginx
-  namespace: adguard
-spec:
-  podSelector:
-    matchLabels:
-      app: adguard
-  policyTypes:
-    - Ingress
-  ingress:
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: ingress-nginx
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: ingress-nginx
-      ports:
-        - protocol: TCP
-          port: 80
 ---
 # Upstream resolution and filter-list updates: plain DNS to the upstreams on 53
 # (UDP, and TCP for truncated answers) and DNS-over-HTTPS plus the lists on 443.
@@ -102,7 +79,7 @@ spec:
 # replacement LoadBalancer implementation may bring) a client reaches the pod
 # across the tunnel as `world` with a SNATed source, and an ipBlock would then
 # drop every query. `world` holds either way, and .209 is not reachable from
-# outside the LAN (the router forwards only 80/443, to ingress-nginx).
+# outside the LAN (the router forwards only 80/443, to the public Gateway).
 # ---------------------------------------------------------------------------
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -125,7 +102,7 @@ spec:
 ---
 # In from the Cilium Gateways (`public`, `internal`; infrastructure/gateway):
 # their Envoy is the reserved `ingress` identity, which plain NetworkPolicy
-# cannot name. Same pod ports as the ingress-nginx policy above.
+# cannot name.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

@@ -5,14 +5,14 @@
 # a commit — and the names this stack is wired by (`vlsingle-pilke`,
 # `vtsingle-pilke`, `vmalertmanager-pilke-logs`) come out of chart templates.
 # Those names are written by hand into the collector config, the vmalert
-# datasource URLs and two Ingress objects, so a chart that renames a Service
+# datasource URLs and two HTTPRoutes, so a chart that renames a Service
 # breaks this quietly. Bump deliberately, one chart at a time.
 #
 # ⚠️ NOTHING HERE IS CLUSTER-SCOPED AND NOTHING HERE AUTHENTICATES. The two
 # stores accept any request that reaches them; `vmauth` is what would add a
 # credential and it is not deployed. That is safe only for as long as the only
-# routes in are a LAN-only Ingress on `internal-ca` and the collector. Do not
-# give any of these an `Ingress` on `letsencrypt-prod`. Inside the cluster,
+# routes in are a route on the internal Gateway (LAN only) and the collector.
+# Do not give any of these a route on the public Gateway. Inside the cluster,
 # `prerequisites/network-policy/stores.yaml` is what makes "the only routes in"
 # true, and only once the CNI enforces NetworkPolicy; its selectors are this
 # file's chart labels, so re-check them after a chart bump.
@@ -446,7 +446,7 @@ spec:
 ---
 # ---------------------------------------------------------------------------
 # Grafana. Service `pilke-grafana:80`, reached at pilke-o11y.internal through
-# `observability/ingress-grafana.yaml`.
+# `observability/httproute-grafana.yaml` (the internal Gateway).
 # ---------------------------------------------------------------------------
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -537,8 +537,8 @@ spec:
 
         # ⚠️ NO LOGIN, DELIBERATELY, and it is the same decision as the stores
         # having no authentication. This Grafana reads two unauthenticated
-        # in-cluster stores and is reachable only through an `internal-ca`
-        # Ingress on the LAN. A login form here would be a password committed to
+        # in-cluster stores and is reachable only through the internal
+        # Gateway on the LAN. A login form here would be a password committed to
         # git guarding a door that opens onto an open room. The control is that
         # `pilke-o11y.internal` does not resolve or route from the internet — so
         # if that ever stops being true, this is the line that has to change
@@ -561,9 +561,8 @@ spec:
         persistence:
           enabled: false
 
-        # The chart's own ingress stays off: the Ingress lives in
-        # `observability/ingress-grafana.yaml` beside the other two, where the
-        # cert-manager and nginx annotations of this repo are.
+        # The chart's own ingress stays off: the route is
+        # `observability/httproute-grafana.yaml`, on the internal Gateway.
         ingress:
           enabled: false
 

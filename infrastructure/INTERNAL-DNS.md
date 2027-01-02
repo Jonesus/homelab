@@ -1,134 +1,115 @@
 # `*.internal` for LAN-only service hostnames
 
-This document describes how the `<svc>.internal` setup works and the one-time
-manual steps needed to activate it.
-
 `.internal` is reserved by ICANN (July 2024) for private internal use, in the
-same spirit as `home.arpa` but easier to type. It will never resolve on the
-public DNS, but that alone does not keep these hosts private: the router
-forwards 80/443 on the public address to the same ingress-nginx, and nginx
-routes by the Host header the client sends. Anyone on the internet can send
-`Host: argo.internal` to the public address.
+same spirit as `home.arpa` but easier to type. It never resolves on the public
+DNS. Every cluster site has a `<svc>.internal` name; some also have a public
+one (the registry at the bottom).
 
-What does keep them private is ingress-nginx's source allowlist on every
-LAN-only Ingress (the `*.internal` ones, the legacy `argo.home` / `hass.home`,
-`adguard.boiss.it` and Vaultwarden's admin). Each such Ingress carries the label
-`ingress.boiss.it/lan-only: "true"`, and its kustomization lists the component
-[`components/lan-only`](../components/lan-only/kustomization.yaml), which turns
-the label into
-
-```yaml
-nginx.ingress.kubernetes.io/allowlist-source-range: "192.168.1.0/24,192.168.20.0/24,10.244.0.0/16"
-```
-
-The servers network, the trusted VLAN and the pod range; anything else
-(including the iot VLAN, 192.168.30.0/24) gets a 403. The range lives only in
-that component; homelab-private uses it as a remote component
-(`https://github.com/Jonesus/homelab//components/lan-only?ref=main`). **The
-label without the component does nothing and leaves the Ingress public.**
-
-It only works because the ingress-nginx Service has `externalTrafficPolicy:
-Local` (see `ingress-nginx/app.yaml`): with `Cluster`, the Service proxy SNATs
-every outside request to a node address in 192.168.1.0/24 and the allowlist lets
-the whole internet through. No IPv6 range: the ingress has only an IPv4 address
-and the `*.internal` rewrite answers only A records.
-
-## Architecture
+## How it works (since 2027-01-02: Cilium Gateway API)
 
 ```
-LAN client (laptop, phone)
-   │
-   │ DNS query "calibre.internal"
+LAN client (servers network, trusted VLAN)
+   │ DNS "calibre.internal"
    ▼
-AdGuard Home @ 192.168.1.209  (DHCP-advertised primary resolver)
-   │  wildcard rewrite *.internal → 192.168.1.208
+router DNS @ 192.168.1.1 / .20.1   wildcard *.internal → 192.168.1.208
+   │                               (homenet/mikrotik/dns.tf)
    ▼
-ingress-nginx LoadBalancer @ 192.168.1.208
-   │  routes by Host header
+Gateway `internal` @ 192.168.1.208 (infrastructure/gateway, Cilium's Envoy)
+   │ one HTTPS listener per hostname (internal-ca certificate), plain HTTP too
    ▼
-Service in cluster
+HTTPRoute `<app>-internal` in the app's namespace → Service
 ```
 
-DNS resolution: AdGuard runs in the cluster on a pinned LoadBalancer IP
-(`192.168.1.209`). MikroTik DHCP advertises that IP as the primary resolver
-and the router (`192.168.1.1`) as a fallback so a cluster outage does not kill
-LAN DNS. The router also carries a mirror of the `*.internal` wildcard (see
-`homenet/mikrotik/dns.tf`) so that clients which sticky-switch to the fallback
-resolver — systemd-resolved does this readily — still get answers for
-`.internal` hostnames instead of NXDOMAIN.
+Internet-facing sites go through a separate Gateway, `public` @ 192.168.1.215,
+which is where the router forwards 80/443 (`cluster_ingress_ip` in
+homenet/mikrotik). The two Gateways have separate listeners: a request to the
+public address with `Host: argo.internal` matches nothing there.
 
-TLS: each `.internal` Ingress sets `nginx.ingress.kubernetes.io/ssl-redirect:
-"false"` so plain HTTP works without a redirect. HTTPS is also served — every
-Ingress carries a cert from the in-cluster self-signed `internal-ca`
-ClusterIssuer. Browsers will show a "Not Secure" warning on HTTPS until the
-root cert is trusted on each device (see *Trusting the CA* below). Public
-services keep their existing Let's Encrypt certs on `*.boiss.it` unchanged.
+**What keeps `*.internal` private is topology, not an allowlist.** The Gateway
+has no source-address match (ingress-nginx's `components/lan-only` allowlist is
+gone with it):
 
-## Manual setup steps (one-time)
+- the router never forwards anything from the internet to .208;
+- the iot VLAN may reach the services range, but the router drops iot →
+  192.168.1.208 tcp 80/443 (`forward_iot_no_internal_gateway`, homenet
+  vlans.tf, vlan-plan §6);
+- pods can reach .208 (as they could reach nginx).
 
-### 1. Apply Kubernetes changes
+So **never attach a LAN-only route to the `public` Gateway.** A route is public
+exactly when its parentRef is `public`. Vaultwarden's admin page shows the
+pattern for "public site, LAN-only path": the public route redirects `/admin`
+to `vault.internal` instead of serving it.
 
-```bash
-# Either let ArgoCD sync, or apply manually:
-kubectl apply -k public/infrastructure/cert-manager/resources
-kubectl apply -k public/infrastructure/adguard
-kubectl apply -k public/apps/internal-ingresses
-# plus the per-app kustomizations that gained ingress-internal.yaml
-```
+TLS: each `.internal` listener gets a certificate from the in-cluster
+`internal-ca` ClusterIssuer (cert-manager's gateway-shim, from the
+`cert-manager.io/cluster-issuer` annotation on the Gateway). Plain HTTP on port
+80 is served too, without a redirect, for clients that don't trust the CA.
 
-### 2. Add the `*.internal` wildcard rewrite in AdGuard
+Client addresses: Envoy appends the peer to `X-Forwarded-For` and every route
+sets `X-Real-IP` to it; the LB Services are `externalTrafficPolicy: Cluster`
+and still keep the client address (the announcing node's Envoy terminates).
 
-> The router carries the same wildcard via `homenet/mikrotik/dns.tf` (applied
-> in step 3 below), so the mapping ends up in two places. Keep them in sync
-> if the ingress LB IP ever moves.
+## Adding a new service
 
-AdGuard's config is stored on a PVC and managed via the admin UI, so this is
-not in code:
+1. A listener on the Gateway, in `infrastructure/gateway/resources/`:
+   `gateway-internal.yaml` for `<svc>.internal` (and `gateway-public.yaml` for a
+   public name; cert-manager issues a Let's Encrypt certificate via HTTP-01
+   through the public Gateway):
 
-1. Open <https://adguard.boiss.it> → **Filters** → **DNS rewrites**.
-2. Add a new rewrite:
-   - Domain: `*.internal`
-   - Answer: `192.168.1.208`  (the ingress-nginx LoadBalancer IP)
-3. Save.
+   ```yaml
+       - name: <svc>-internal
+         hostname: <svc>.internal
+         protocol: HTTPS
+         port: 443
+         tls:
+           mode: Terminate
+           certificateRefs:
+             - name: <svc>-internal-tls
+         allowedRoutes:
+           namespaces:
+             from: All
+   ```
 
-Test from any client already using AdGuard for DNS:
+2. An HTTPRoute next to the app (`httproute.yaml`, listed in its
+   kustomization), or in [apps/internal-ingresses/](../apps/internal-ingresses/)
+   for a Helm chart that renders no HTTPRoute:
 
-```bash
-dig calibre.internal @192.168.1.209
-# ;; ANSWER SECTION:
-# calibre.internal.   ...   IN  A  192.168.1.208
-```
+   ```yaml
+   apiVersion: gateway.networking.k8s.io/v1
+   kind: HTTPRoute
+   metadata:
+     name: <svc>-internal
+     namespace: <ns>
+   spec:
+     parentRefs:
+       - name: internal
+         namespace: gateway
+     hostnames:
+       - <svc>.internal
+     rules:
+       - backendRefs:
+           - name: <svc>
+             port: <service port>
+         filters:
+           - type: RequestHeaderModifier
+             requestHeaderModifier:
+               set:
+                 - name: X-Real-IP
+                   value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+   ```
 
-#### Rate limit (also PVC-only)
+3. Under the namespace's default deny, a CiliumNetworkPolicy admitting the
+   Gateways' Envoy (entity `ingress`) on the pod port (see any
+   `*-from-gateway` policy).
 
-AdGuard sees real client IPs, and the default `ratelimit: 20` with
-`ratelimit_subnet_len_ipv4: 24` puts the whole LAN in one 20 qps bucket (about
-half of a 20-way parallel burst timed out). `AdGuardHome.yaml` on the PVC now
-has `ratelimit: 300` and `ratelimit_subnet_len_ipv4: 32`, so each client gets
-its own 300 qps. Don't put CIDRs in `ratelimit_whitelist`: v0.107.79 accepts
-only single IPs there and refuses to start if it sees a CIDR.
+DNS needs nothing (the wildcard). A public name also gets its record from
+external-dns (HTTPRoute source, `boiss.it` and `pilke.app`).
 
-### 3. Apply MikroTik DHCP changes
+Limits to know: Envoy closes a stream idle for 300 s
+(`envoy.streamIdleTimeoutDurationSeconds`, Cilium Helm values); there is no
+request-body cap and no rate limiting at the Gateway.
 
-```bash
-cd homenet/mikrotik
-tofu apply
-```
-
-Existing leases keep their old DNS (`192.168.1.1` only) until renewed.
-Either wait out the 1‑day lease, run `ipconfig /renew` (Windows) /
-`sudo dhclient -r && sudo dhclient` (Linux) / toggle Wi‑Fi (macOS, iOS,
-Android), or reboot the device. Confirm with:
-
-```bash
-# On a LAN client:
-scutil --dns | grep nameserver  # macOS
-resolvectl status                # Linux (systemd-resolved)
-```
-
-You should see `192.168.1.209` first.
-
-### 4. Trust the internal CA root (per device)
+## Trusting the internal CA (per device)
 
 Without this, browsers will show a "Not Secure" warning on `*.internal`.
 The certs themselves are valid — they're just signed by a CA your device
@@ -154,64 +135,29 @@ Install on each device:
 
 You can also skip this step and accept the browser warning per‑service.
 
-## Adding a new service
-
-For a new kustomize-managed app, drop an `ingress-internal.yaml` next to the
-existing `ingress.yaml`, reference it from `kustomization.yaml`, and make sure
-that kustomization lists `components/lan-only` (relative path) under
-`components:`. Pattern:
-
-```yaml
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: <svc>-ingress-internal
-  namespace: <ns>
-  labels:
-    ingress.boiss.it/lan-only: "true"
-  annotations:
-    cert-manager.io/cluster-issuer: "internal-ca"
-    nginx.ingress.kubernetes.io/ssl-redirect: "false"
-spec:
-  ingressClassName: nginx
-  tls:
-    - secretName: <svc>-internal-tls
-      hosts:
-        - <svc>.internal
-  rules:
-    - host: <svc>.internal
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: <svc>
-                port:
-                  name: http
-```
-
-For Helm-managed apps (where the chart owns the primary Ingress), add the
-`.internal` Ingress under [public/apps/internal-ingresses/](../apps/internal-ingresses/)
-instead and list it in that directory's `kustomization.yaml`.
-
-DNS resolves automatically via the `*.internal` wildcard rewrite — no per-service
-DNS work required.
-
 ## Hostname registry
 
-| Service | Public | Internal |
+| Service | Public (`public` Gateway) | Internal (`internal` Gateway) |
 |---|---|---|
-| AdGuard | `adguard.boiss.it` | `adguard.internal` |
-| ArgoCD | `argo.home` | `argo.internal` |
+| AdGuard (being retired) | — | `adguard.internal` |
+| Argo CD | — | `argo.internal` |
 | Calibre | `calibre.boiss.it` | `calibre.internal` |
-| Home Assistant | `hassio.boiss.it`, `hass.home` | `hass.internal` |
-| Immich | `immich.boiss.it`, `kuvat.palosuo.fi` | `immich.internal` |
+| ESPHome | — | `esphome.internal` |
+| Frame art | — | `frame.internal` |
+| ha-mcp | — | `ha-mcp.internal` |
+| Home Assistant | `hassio.boiss.it` | `hass.internal` |
+| HA zone configurator | — | `hass-zones.internal` |
+| Immich | `immich.boiss.it`, `kuvat.palosuo.fi` (DNS by hand) | `immich.internal` |
+| Jellyfin | `jelly.boiss.it` | `jelly.internal` |
 | Miniflux | `rss.boiss.it` | `rss.internal` |
 | Paperless | `paperless.boiss.it` | `paperless.internal` |
 | Pilke API | `api.pilke.app` | `pilke.internal` |
-| Taulu | `taulu.boiss.it` | `taulu.internal` |
-| Vaultwarden | `vault.boiss.it` | `vault.internal` |
+| Pilke Grafana | — | `pilke-o11y.internal` |
+| Prowlarr / Radarr / Sonarr / Transmission | — | `prowlarr` / `radarr` / `sonarr` / `trans` `.internal` |
+| rethink | — | `rethink.internal` |
+| Taulu | `taulu.boiss.it` (also plain HTTP) | `taulu.internal` |
+| Vaultwarden | `vault.boiss.it` (`/admin` → `vault.internal`) | `vault.internal` |
 
-The legacy `argo.home` / `hass.home` hostnames still resolve via the existing
-Ingresses and can be removed once `.internal` is verified working.
+Dropped 2027-01-02 with ingress-nginx: `argo.home`, `hass.home`,
+`adguard.boiss.it`, and the public `prowlarr`/`radarr`/`sonarr`/`trans`
+`.boiss.it` names.

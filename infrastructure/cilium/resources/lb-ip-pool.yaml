@@ -4,9 +4,10 @@
 #
 # Every Service here pins its address with `lbipam.cilium.io/ips`, because
 # clients, DNS rewrites and the router's port forward name them:
-#   .208 ingress-nginx   .209 AdGuard DNS    .210 zigbee2mqtt UI
-#   .211 mosquitto       .212 rethink        .213 syslog
-#   .214 Home Assistant    .215 Gateway `public`  .216 Gateway `internal`
+#   .208 Gateway `internal` (*.internal; router DNS)   .209 AdGuard DNS
+#   .210 zigbee2mqtt UI  .211 mosquitto  .212 rethink  .213 syslog
+#   .214 Home Assistant  .215 Gateway `public` (the router's port forward)
+# (infrastructure/gateway pins the two Gateways with spec.addresses.)
 apiVersion: cilium.io/v2
 kind: CiliumLoadBalancerIPPool
 metadata:
@@ -14,6 +15,6 @@ metadata:
 spec:
   blocks:
     - cidr: 192.168.1.208/28
-  # .208 (ingress) is the block's first address; with "No" LB IPAM would
-  # refuse to hand it out.
+  # .208 (the internal Gateway) is the block's first address; with "No" LB
+  # IPAM would refuse to hand it out.
   allowFirstLastIPs: "Yes"

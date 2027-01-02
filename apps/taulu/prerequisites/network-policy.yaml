@@ -1,4 +1,4 @@
-# NetworkPolicies for `taulu`: default deny both ways, DNS, ingress-nginx in on
+# NetworkPolicies for `taulu`: default deny both ways, DNS, the Gateways in on
 # the pod port, and what the app dials out to. Read off Hubble flows under
 # Cilium 1.20. A new workload in `taulu` needs its own rules here.
 apiVersion: networking.k8s.io/v1
@@ -35,32 +35,9 @@ spec:
         - protocol: TCP
           port: 53
 ---
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: taulu-from-ingress-nginx
-  namespace: taulu
-spec:
-  podSelector:
-    matchLabels:
-      app: taulu
-  policyTypes:
-    - Ingress
-  ingress:
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: ingress-nginx
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: ingress-nginx
-      ports:
-        - protocol: TCP
-          port: 3000
----
 # taulu-api's nightly refresh (`REFRESH_HOUR`) pulls from Immich, through its
 # public name (`IMMICH_BASE_URL`, kuvat.palosuo.fi, which resolves to the public
-# address and hairpins back into ingress-nginx), so it is public 443 and not a
+# address and hairpins back into the public Gateway), so it is public 443 and not a
 # rule to the `immich` namespace.
 # Public addresses only: the LAN, the NAS boxes and the cluster stay closed.
 apiVersion: networking.k8s.io/v1
@@ -92,7 +69,7 @@ spec:
 ---
 # In from the Cilium Gateways (`public`, `internal`; infrastructure/gateway):
 # their Envoy is the reserved `ingress` identity, which plain NetworkPolicy
-# cannot name. Same pod ports as the ingress-nginx policy above.
+# cannot name.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

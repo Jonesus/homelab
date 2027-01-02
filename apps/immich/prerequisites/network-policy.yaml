@@ -36,9 +36,10 @@ spec:
         - protocol: TCP
           port: 53
 ---
-# The server. In: ingress-nginx (immich.boiss.it, kuvat.palosuo.fi,
-# immich.internal). Out: Postgres, machine learning, the shared Redis in
-# `redis`, and public HTTPS (the release check against GitHub).
+# The server. In: the Gateways (immich.boiss.it, kuvat.palosuo.fi,
+# immich.internal), in `immich-server-from-gateway` below. Out: Postgres,
+# machine learning, the shared Redis in `redis`, and public HTTPS (the release
+# check against GitHub).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -50,19 +51,7 @@ spec:
       app.kubernetes.io/instance: immich
       app.kubernetes.io/name: server
   policyTypes:
-    - Ingress
     - Egress
-  ingress:
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: ingress-nginx
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: ingress-nginx
-      ports:
-        - protocol: TCP
-          port: 2283
   egress:
     - to:
         - podSelector:
@@ -242,7 +231,7 @@ spec:
 ---
 # In from the Cilium Gateways (`public`, `internal`; infrastructure/gateway):
 # their Envoy is the reserved `ingress` identity, which plain NetworkPolicy
-# cannot name. Same pod ports as the ingress-nginx policy above.
+# cannot name.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

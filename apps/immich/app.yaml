@@ -66,27 +66,12 @@ spec:
                     allowPrivilegeEscalation: false
                     capabilities:
                       drop: [ALL]
+          # No chart Ingress: immich.boiss.it, kuvat.palosuo.fi and
+          # immich.internal are HTTPRoutes on the Cilium Gateways
+          # (../internal-ingresses/immich-httproute.yaml).
           ingress:
             main:
-              enabled: true
-              annotations:
-                nginx.ingress.kubernetes.io/proxy-body-size: "0"
-                cert-manager.io/cluster-issuer: "letsencrypt-prod"
-              className: nginx
-              tls:
-                - secretName: immich-tls
-                  hosts:
-                    - immich.boiss.it
-                - secretName: kuvat-palosuo-tls
-                  hosts:
-                    - kuvat.palosuo.fi
-              hosts:
-                - host: immich.boiss.it
-                  paths:
-                    - path: "/"
-                - host: kuvat.palosuo.fi
-                  paths:
-                    - path: "/"
+              enabled: false
           podLabels:
             app: immich-bursty
           affinity:

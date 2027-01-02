@@ -1,9 +1,12 @@
-# The API on the Gateways (infrastructure/gateway), replacing ingress.yaml,
-# assets-route-public.yaml, ingress-internal.yaml and assets-route.yaml.
+# The API on the Cilium Gateways (homelab infrastructure/gateway): api.pilke.app
+# on `public`, pilke.internal on `internal`. ingress-nginx served these until
+# 2027-01-02 (ingress.yaml, assets-route*.yaml, ingress-internal.yaml).
 #
-# ⚠️ `pilke` (api.pilke.app) MAKES THE API REACHABLE FROM THE INTERNET, like
-# ingress.yaml, and the same condition holds: SMS_BACKEND must stay set in the
-# ConfigMap, or POST /api/auth/login returns the one-time code in its body.
+# ⚠️ `pilke` (api.pilke.app) IS THE MOMENT THE API IS REACHABLE FROM THE
+# INTERNET. POST /api/auth/login returns the one-time login code in its
+# response body for as long as SMS_BACKEND is unset, so this route and
+# SMS_BACKEND in the ConfigMap go together: if either is ever removed, remove
+# the other.
 #
 # ⚠️ NO BODY CAP IN FRONT OF THE API ANY MORE. ingress-nginx refused bodies
 # over 10m here (`proxy-body-size`); the Gateway has no such limit, and the
@@ -11,10 +14,38 @@
 # has read and spooled the whole multipart body to /tmp.
 #
 # X-Real-IP: Envoy, unlike nginx, passes a client's own X-Real-IP through, so
-# every route sets it to the peer Envoy saw (Envoy substitutes the
+# the API rules set it to the peer Envoy saw (Envoy substitutes the
 # %DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT% command in header values).
 # X-Forwarded-For needs nothing: Envoy appends the peer, and
-# `client_address.py` reads the rightmost entry.
+# `client_address.py` reads the rightmost entry. The client's address survives
+# to Envoy (verified 2027-01-02: external requests read `public` in
+# `client.address_scope`).
+#
+# ## /assets — the profile photographs, out of Garage's S3 API
+#
+# Straight to Garage's Service in `garage` (a ReferenceGrant there,
+# apps/garage/app/referencegrant.yaml, admits these routes); the ExternalName
+# Service nginx needed for the namespace hop is gone.
+#
+# Port 3900, the S3 API, because Garage answers only signed requests there. Its
+# web endpoint (3902) is the anonymous half: Garage implements no bucket
+# policies and no ACLs, so that endpoint is the only way an unauthenticated GET
+# can reach an object — which is exactly the hole `Jonesus/homelab#4` closes.
+#
+# ⚠️ NO URLRewrite AND NO HOSTNAME REWRITE on the /assets rules, and their
+# absence is load-bearing. SigV4 signs the Host the client sent and Garage
+# recomputes it from the Host it receives, so rewriting it makes every
+# photograph 403 — and it reads as the object store being down rather than as a
+# header. The path must arrive intact too: with path-style addressing the bucket
+# is the first segment, so `https://api.pilke.app/assets/users/x.jpg` is bucket
+# `assets`, key `users/x.jpg`, exactly the URL the API hands out.
+# `test_storage.py` asserts that path shape, because this route depends on it.
+# The Gateway forwards the client's Host unchanged by default. (Verified
+# 2027-01-02: a presigned URL answers 200 with the image, a tampered one 403.)
+#
+# Signed URLs name api.pilke.app, so /assets on pilke.internal answers 403 for a
+# photograph: that route is the LAN path to the S3 API for clients that sign
+# their own requests, not a way to look at a photograph by hand.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -36,11 +67,8 @@ spec:
             set:
               - name: X-Real-IP
                 value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
-    # /assets: Garage's S3 API, straight across namespaces (ReferenceGrant
-    # in apps/garage/app). Everything assets-route.yaml says about the Host
-    # and the path holds: no URLRewrite and no hostname rewrite here, because a
-    # presigned URL's signature covers both, and the Gateway forwards the
-    # client's Host unchanged. Port 3900 (S3, signed requests only), never 3902.
+    # /assets: Garage's S3 API, 3900 and never 3902, Host and path untouched
+    # (see the header).
     - matches:
         - path:
             type: PathPrefix
@@ -71,9 +99,7 @@ spec:
             set:
               - name: X-Real-IP
                 value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
-    # Signed URLs name api.pilke.app, so a photograph 403s on this host; the
-    # route is the LAN path to the S3 API for clients that sign their own
-    # requests (assets-route.yaml).
+    # The LAN path to the S3 API (see the header).
     - matches:
         - path:
             type: PathPrefix

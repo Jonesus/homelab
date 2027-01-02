@@ -1,34 +1,12 @@
 # STAGE 2. The API, the worker, the scheduler and the migration Job: who may
-# reach them, and what they may reach. Plus the one pod that comes and goes
-# with the API's certificate, at the bottom.
+# reach them, and what they may reach.
 #
-# ---------------------------------------------------------------------------
-# In: only the API takes connections, and only from ingress-nginx. Both
-# Ingresses (`api.pilke.app` and `pilke.internal`) are the same controller.
-# ---------------------------------------------------------------------------
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: pilke-api-ingress
-  namespace: pilke
-spec:
-  podSelector:
-    matchLabels:
-      app: pilke-api
-  policyTypes:
-    - Ingress
-  ingress:
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: ingress-nginx
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: ingress-nginx
-      ports:
-        - protocol: TCP
-          port: 8000
----
+# In: only the API takes connections, and only from the Cilium Gateways
+# (api.pilke.app on `public`, pilke.internal on `internal`), in
+# `pilke-api-from-gateway` at the bottom. The API's certificate is now a
+# listener certificate in the `gateway` namespace, so no ACME solver pod comes
+# and goes here any more.
+#
 # ---------------------------------------------------------------------------
 # Out, for the application processes: the database and the collector.
 # ---------------------------------------------------------------------------
@@ -166,39 +144,6 @@ spec:
         - protocol: TCP
           port: 3900
 ---
-# ---------------------------------------------------------------------------
-# cert-manager's HTTP-01 solver, which renews `pilke-tls` for `api.pilke.app`.
-#
-# ⚠️ EASY TO MISS BECAUSE IT IS NOT ALWAYS THERE. cert-manager creates the
-# solver pod in this namespace, beside the Ingress it is solving for, for the
-# few minutes a renewal takes every sixty days or so, and Let's Encrypt reaches
-# it through ingress-nginx. Under the default deny without this rule the
-# renewal fails, the old certificate keeps working, and the first symptom is the
-# API's certificate expiring a month later.
-# ---------------------------------------------------------------------------
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: acme-http01-solver
-  namespace: pilke
-spec:
-  podSelector:
-    matchLabels:
-      acme.cert-manager.io/http01-solver: "true"
-  policyTypes:
-    - Ingress
-  ingress:
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: ingress-nginx
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: ingress-nginx
-      ports:
-        - protocol: TCP
-          port: 8089
----
 # The hourly logical dump (`../../app/db-dump.yaml`): Postgres to read from,
 # the QNAP store's TLS listener to write to, nothing else. DNS is `dns.yaml`'s.
 apiVersion: networking.k8s.io/v1
@@ -269,7 +214,7 @@ spec:
 ---
 # In from the Cilium Gateways (`public`, `internal`; infrastructure/gateway):
 # their Envoy is the reserved `ingress` identity, which plain NetworkPolicy
-# cannot name. Same pod ports as the ingress-nginx policy above.
+# cannot name.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

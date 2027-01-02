@@ -1,4 +1,4 @@
-# NetworkPolicies for `miniflux`: default deny both ways, DNS, ingress-nginx in on
+# NetworkPolicies for `miniflux`: default deny both ways, DNS, the Gateways in on
 # the pod port, and what the app dials out to. Read off Hubble flows under
 # Cilium 1.20. A new workload in `miniflux` needs its own rules here.
 apiVersion: networking.k8s.io/v1
@@ -34,29 +34,6 @@ spec:
           port: 53
         - protocol: TCP
           port: 53
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: miniflux-from-ingress-nginx
-  namespace: miniflux
-spec:
-  podSelector:
-    matchLabels:
-      app: miniflux
-  policyTypes:
-    - Ingress
-  ingress:
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: ingress-nginx
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: ingress-nginx
-      ports:
-        - protocol: TCP
-          port: 8080
 ---
 # Miniflux fetches the feeds: whatever host each one is on, over HTTPS or
 # plain HTTP.
@@ -210,7 +187,7 @@ spec:
 ---
 # In from the Cilium Gateways (`public`, `internal`; infrastructure/gateway):
 # their Envoy is the reserved `ingress` identity, which plain NetworkPolicy
-# cannot name. Same pod ports as the ingress-nginx policy above.
+# cannot name.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

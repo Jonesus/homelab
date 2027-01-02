@@ -28,13 +28,12 @@ resources:
   - alert-rules.yaml
 
   # LAN only, on internal-ca.
-  - ingress-grafana.yaml
   - httproute-grafana.yaml
 
   # ⚠️ THE ONLY INTERNET-FACING OBJECT IN THIS STACK, and both of the things
   # that gate it hold. The collector requires a key: this file routes one path
   # to port 4319, the receiver in `collector-config.yaml` that refuses a POST
-  # without the bearer token in `otlp-ingest-key.sealed.yaml`. An Ingress here
+  # without the bearer token in `otlp-ingest-key.sealed.yaml`. A route here
   # pointed at 4318 instead publishes an open ingest and looks identical from
   # outside until somebody posts without a token, which is why the port number
   # is worth reading twice.
@@ -42,19 +41,8 @@ resources:
   # The other gate is not in this repository and cannot be checked from it: the
   # published privacy statement has to describe the app's error and performance
   # telemetry, with a basis and the 30-day retention the stores enforce, before
-  # an app build sends any. This Ingress landing first collects nothing on its
+  # an app build sends any. This route landing first collects nothing on its
   # own; the app build pointed at it is the step that must not go first.
-  #
-  # ⚠️ Its `proxy-body-size: 1m` is why this is a second Ingress object rather
-  # than a path on `../app/ingress.yaml`, which carries 10m for photograph
-  # uploads. nginx annotations are per-Ingress: merged, one of those two values
-  # would be wrong.
-  - ingress-otlp.yaml
-  # The same, on the public Gateway (ingress-nginx goes after the cutover).
   - httproute-otlp.yaml
 
 namespace: pilke
-
-# Ingresses labelled ingress.boiss.it/lan-only get the LAN allowlist.
-components:
-  - ../../../components/lan-only

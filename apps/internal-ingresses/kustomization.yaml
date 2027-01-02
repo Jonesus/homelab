@@ -1,19 +1,12 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-# *.internal Ingress objects for apps whose primary Ingress is rendered by a
-# Helm chart (so we cannot just drop a sibling YAML next to it).  Each Ingress
-# here points at the in-cluster Service the chart already creates and uses the
-# internal-ca ClusterIssuer for TLS.
+# HTTPRoutes (public and *.internal) for apps deployed from a Helm chart that
+# renders no HTTPRoute, so they cannot sit next to the app's own manifests.
+# Each points at the Service the chart creates; TLS is on the Gateways
+# (infrastructure/gateway). The directory name predates the Gateways.
 
 resources:
-  - homeassistant-ingress.yaml
-  - immich-ingress.yaml
-  - rethink-ingress.yaml
   - homeassistant-httproute.yaml
   - immich-httproute.yaml
   - rethink-httproute.yaml
-
-# Ingresses labelled ingress.boiss.it/lan-only get the LAN allowlist.
-components:
-  - ../../components/lan-only

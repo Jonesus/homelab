@@ -1,16 +1,35 @@
-# ⚠️ THE ONLY PUBLIC SURFACE IN THIS STACK, moved from ingress-otlp.yaml (read
-# its header: the legal gate, the ingest key, and why this is a path on
-# api.pilke.app) to the public Gateway.
+# ⚠️ THE ONLY PUBLIC SURFACE IN THIS STACK. Everything else under
+# `observability/` is reachable from the LAN at most, so this one route is the
+# whole of the attack surface telemetry adds, and it is referenced from
+# `kustomization.yaml` only because both of the things that gate it hold:
 #
-# What changed on the way:
-#   - The 1m body cap now lives in the collector (`max_request_body_size` on
-#     `otlp/public`, collector-config.yaml): the Gateway has none.
-#   - The per-address rate limit (5 r/s, burst 15, 10 connections) is GONE:
-#     neither the Gateway nor collector-contrib 0.159.0 can express it. See the
-#     note on `otlp/public`.
-#   - Its own HTTPRoute still, so the API's route (apps/pilke/app) never
-#     shares a rule with this one. Longest path wins, so the API's `/` is
-#     untouched.
+#   1. The legal gate. Collecting from a phone is defensible only while the
+#      published privacy statement describes the app's error and performance
+#      telemetry, with its basis and the 30-day retention the two stores
+#      enforce themselves. That text is in `pilke-web` and nothing here can
+#      verify it. This route collects nothing until an app build carries the
+#      key, so the build is what must wait for the text.
+#   2. The collector requires an ingest key. `collector-config.yaml` carries a
+#      `bearertokenauth` extension on a second OTLP receiver, and this route
+#      sends to that receiver's port and not to the open one — see the backend
+#      at the bottom, which is the single line the whole property rests on.
+#
+# ⚠️ THE KEY IS OBFUSCATION AND NOT A SECRET. It ships inside the app's JS
+# bundle, so everybody holding the APK holds it. It keeps a scanner from
+# finding an open ingest and it can be rotated with
+# `../rotate-otlp-ingest-key.bash`; it does not make this endpoint private.
+#
+# ⚠️ NO RATE LIMIT ANY MORE. Until 2027-01-02 this was an ingress-nginx
+# Ingress holding 5 r/s (burst 15) and 10 connections per client address, and
+# a 1m body cap. The Cilium Gateway can do neither; the body cap moved into the
+# collector (`max_request_body_size` on `otlp/public`), and collector-contrib
+# 0.159.0 has no rate limiter, so what bounds abuse by somebody who has read
+# the bundle is that cap, `memory_limiter`, and rotating the key.
+#
+# The endpoint is a path and not a hostname so telemetry goes to api.pilke.app
+# on the certificate and DNS record already in place. Its own HTTPRoute, apart
+# from the API's (../app/httproute.yaml), so the two never share a rule; the
+# longest path wins, so the API's own `/` is untouched.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -24,8 +43,11 @@ spec:
     - api.pilke.app
   rules:
     # ONLY THIS PATH, rewritten to the one path the receiver serves: a
-    # literal replacement, as rewrite-target was, so nothing else under
-    # /otlp reaches the collector. No /otlp/v1/logs, no gRPC.
+    # literal replacement, so nothing else under /otlp reaches the collector.
+    # No /otlp/v1/logs — the app sends spans and the DaemonSet reads the
+    # backend's stdout; the receiver behind 4319 is in the traces pipeline
+    # alone, so /v1/logs there is a 404 as well: two locks on the same door.
+    # And no OTLP/gRPC: the collector listens on HTTP only.
     - matches:
         - path:
             type: PathPrefix
@@ -37,7 +59,11 @@ spec:
               type: ReplaceFullPath
               replaceFullPath: /v1/traces
       backendRefs:
-        # ⚠️ 4319, NOT 4318: 4319 is the receiver that requires the bearer
-        # token; 4318 is the open in-cluster one (ingress-otlp.yaml).
+        # ⚠️ 4319, NOT 4318. 4319 is the receiver that requires the bearer
+        # token; 4318 is the one the API, the worker, the scheduler and the log
+        # agent use with no credential, because a receiver's authenticator has
+        # no per-client exemption to grant them. Both ports answer `/v1/traces`
+        # identically to a request that carries the key, so 4318 here would
+        # look like a working ingest and be an open one.
         - name: otel-collector
           port: 4319

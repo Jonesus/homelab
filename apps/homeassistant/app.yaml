@@ -20,21 +20,11 @@ spec:
           image:
             tag: "2026.12.2"
 
+          # No chart Ingress (the chart renders no HTTPRoute): hassio.boiss.it and
+          # hass.internal are HTTPRoutes on the Cilium Gateways
+          # (../internal-ingresses/homeassistant-httproute.yaml).
           ingress:
-            enabled: true
-            className: "nginx"
-            annotations:
-              cert-manager.io/cluster-issuer: "letsencrypt-prod"
-              nginx.ingress.kubernetes.io/proxy-body-size: 100m
-            tls:
-              - secretName: homeassistant-cluster-tls
-                hosts:
-                  - hassio.boiss.it
-            hosts:
-              - host: hassio.boiss.it
-                paths:
-                  - path: /
-                    pathType: ImplementationSpecific
+            enabled: false
 
           # On the host network so LAN devices can reach HA directly: WiiM and
           # other UPnP devices push events to HA's callback address, and

@@ -1,5 +1,6 @@
-# pilke-o11y.internal on the internal Gateway (LAN only), replacing
-# ingress-grafana.yaml.
+# pilke-o11y.internal on the internal Gateway (LAN only, internal-ca). Never
+# give Grafana or the stores a route on the public Gateway (see
+# ../observability-charts.yaml).
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:

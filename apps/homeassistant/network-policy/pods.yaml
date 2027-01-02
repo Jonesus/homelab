@@ -91,41 +91,6 @@ spec:
           port: 443
 ---
 # ---------------------------------------------------------------------------
-# In from ingress-nginx, on each pod port behind an Ingress:
-#   esphome.internal -> 6052, ha-mcp.internal -> 8086,
-#   rethink.internal -> 44401 (management), hass-zones.internal -> 42069.
-# ---------------------------------------------------------------------------
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: from-ingress-nginx
-spec:
-  podSelector:
-    matchExpressions:
-      - key: app
-        operator: In
-        values: [esphome, ha-mcp, rethink, zone-configurator]
-  policyTypes:
-    - Ingress
-  ingress:
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: ingress-nginx
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: ingress-nginx
-      ports:
-        - protocol: TCP
-          port: 6052
-        - protocol: TCP
-          port: 8086
-        - protocol: TCP
-          port: 44401
-        - protocol: TCP
-          port: 42069
----
-# ---------------------------------------------------------------------------
 # ESPHome's dashboard: its two devices, and the internet for compiling.
 #
 # The devices it builds for are the two IR blasters, ir-blaster-livingroom and
@@ -205,9 +170,13 @@ spec:
         - protocol: TCP
           port: 443
 ---
-# In from the Cilium Gateways (`public`, `internal`; infrastructure/gateway):
-# their Envoy is the reserved `ingress` identity, which plain NetworkPolicy
-# cannot name. Same pod ports as the ingress-nginx policy above.
+# In from the Cilium Gateways (`public`, `internal`; infrastructure/gateway),
+# on each pod port behind a route:
+#   esphome.internal -> 6052, ha-mcp.internal -> 8086,
+#   rethink.internal -> 44401 (management), hass-zones.internal -> 42069.
+# (Home Assistant itself is on the host network, outside pod policy.)
+# The Gateways' Envoy is the reserved `ingress` identity, which plain NetworkPolicy
+# cannot name.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

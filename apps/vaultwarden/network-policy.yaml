@@ -1,4 +1,4 @@
-# NetworkPolicies for `vaultwarden`: default deny both ways, DNS, ingress-nginx in on
+# NetworkPolicies for `vaultwarden`: default deny both ways, DNS, the Gateways in on
 # the pod port, and what the app dials out to. Read off Hubble flows under
 # Cilium 1.20. A new workload in `vaultwarden` needs its own rules here.
 apiVersion: networking.k8s.io/v1
@@ -35,29 +35,6 @@ spec:
         - protocol: TCP
           port: 53
 ---
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: vaultwarden-from-ingress-nginx
-  namespace: vaultwarden
-spec:
-  podSelector:
-    matchLabels:
-      app: vaultwarden
-  policyTypes:
-    - Ingress
-  ingress:
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: ingress-nginx
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: ingress-nginx
-      ports:
-        - protocol: TCP
-          port: 8080
----
 # Vaultwarden's icon service fetches each saved site's favicon itself
 # (the default `ICON_SERVICE=internal`), from whatever host the site is on.
 # No SMTP or push relay is configured.
@@ -91,7 +68,7 @@ spec:
 ---
 # In from the Cilium Gateways (`public`, `internal`; infrastructure/gateway):
 # their Envoy is the reserved `ingress` identity, which plain NetworkPolicy
-# cannot name. Same pod ports as the ingress-nginx policy above.
+# cannot name.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

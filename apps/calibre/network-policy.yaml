@@ -1,4 +1,4 @@
-# NetworkPolicies for `calibre`: default deny both ways, DNS, ingress-nginx in on
+# NetworkPolicies for `calibre`: default deny both ways, DNS, the Gateways in on
 # the pod port, and what the app dials out to. Read off Hubble flows under
 # Cilium 1.20. A new workload in `calibre` needs its own rules here.
 apiVersion: networking.k8s.io/v1
@@ -35,29 +35,6 @@ spec:
         - protocol: TCP
           port: 53
 ---
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: calibre-from-ingress-nginx
-  namespace: calibre
-spec:
-  podSelector:
-    matchLabels:
-      app: calibre
-  policyTypes:
-    - Ingress
-  ingress:
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: ingress-nginx
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: ingress-nginx
-      ports:
-        - protocol: TCP
-          port: 8083
----
 # calibre-web: `DOCKER_MODS` (universal-calibre) is downloaded from the
 # linuxserver registry at every container start, so without this the pod does
 # not come up after its next restart; and metadata lookups (Google Books etc.).
@@ -91,7 +68,7 @@ spec:
 ---
 # In from the Cilium Gateways (`public`, `internal`; infrastructure/gateway):
 # their Envoy is the reserved `ingress` identity, which plain NetworkPolicy
-# cannot name. Same pod ports as the ingress-nginx policy above.
+# cannot name.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

@@ -2,8 +2,9 @@
 # node per Service holds a `cilium-l2announce-<ns>-<svc>` Lease in kube-system
 # and answers; another takes over when the lease lapses (15 s by default). For
 # `externalTrafficPolicy: Local` Services only nodes with a local endpoint
-# compete, so the client's source address survives (ingress-nginx, syslog,
-# AdGuard).
+# compete, so the client's source address survives (syslog, AdGuard). The
+# Gateways' Services are `Cluster`, and keep it anyway: the announcing node's
+# own Envoy takes the connection, with no hop to another node.
 apiVersion: cilium.io/v2alpha1
 kind: CiliumL2AnnouncementPolicy
 metadata:
