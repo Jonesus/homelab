@@ -1,0 +1,31 @@
+# Gateway API CRDs (standard channel), the set Cilium's Gateway API controller
+# requires (docs.cilium.io v1.20, "Gateway API Support": GatewayClass, Gateway,
+# HTTPRoute, GRPCRoute, BackendTLSPolicy, ReferenceGrant and TLSRoute, the last
+# one even if unused). Cilium 1.20 needs Gateway API >= v1.6.1 and is built
+# against v1.6.3. Wave -1: the CRDs exist before cilium (gatewayAPI.enabled),
+# cert-manager and the Gateways themselves look for them.
+#
+# No prune, no finalizer: removing a CRD deletes every object of its kind
+# (all Gateways and HTTPRoutes), so leaving this app must never do that.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gateway-api-crds
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  destination:
+    server: https://kubernetes.default.svc
+  project: default
+  source:
+    path: infrastructure/gateway-api/crds
+    repoURL: https://github.com/jonesus/homelab
+    targetRevision: HEAD
+  syncPolicy:
+    automated:
+      prune: false
+    syncOptions:
+      # The HTTPRoute CRD (~430 kB) is larger than the last-applied
+      # annotation client-side apply would keep.
+      - ServerSideApply=true

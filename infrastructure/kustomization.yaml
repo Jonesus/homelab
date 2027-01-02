@@ -3,6 +3,7 @@ kind: Kustomization
 
 resources:
   - argocd/app.yaml
+  - gateway-api/app.yaml
   - cilium/app.yaml
   - cilium/resources.yaml
   - ingress-nginx/app.yaml
