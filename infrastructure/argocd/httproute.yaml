@@ -1,0 +1,24 @@
+# argo.internal on the internal Gateway (LAN only). argocd-server speaks
+# plain HTTP (server.insecure, see kustomization.yaml): TLS ends at the
+# Gateway, with the internal-ca certificate, as it did at ingress-nginx.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: argocd-internal
+  namespace: argocd
+spec:
+  parentRefs:
+    - name: internal
+      namespace: gateway
+  hostnames:
+    - argo.internal
+  rules:
+    - backendRefs:
+        - name: argocd-server
+          port: 80
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            set:
+              - name: X-Real-IP
+                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"

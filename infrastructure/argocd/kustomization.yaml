@@ -5,8 +5,23 @@ namespace: argocd
 
 resources:
   - https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
-  - ingress.yaml
   - ingress-internal.yaml
+  - httproute.yaml
+
+patches:
+  # Plain HTTP on argocd-server: TLS ends at the internal Gateway (and at
+  # ingress-nginx until it goes), so no backend TLS to a self-signed cert.
+  # argocd-server reads this at startup only: restart it after a change.
+  - target:
+      kind: ConfigMap
+      name: argocd-cmd-params-cm
+    patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: argocd-cmd-params-cm
+      data:
+        server.insecure: "true"
 
 # Ingresses labelled ingress.boiss.it/lan-only get the LAN allowlist.
 components:

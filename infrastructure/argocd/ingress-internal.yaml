@@ -6,7 +6,6 @@ metadata:
   annotations:
     cert-manager.io/cluster-issuer: "internal-ca"
     nginx.ingress.kubernetes.io/ssl-redirect: "false"
-    nginx.ingress.kubernetes.io/backend-protocol: "HTTPS"
     nginx.ingress.kubernetes.io/service-upstream: "true"
   labels:
     ingress.boiss.it/lan-only: "true"
@@ -26,4 +25,4 @@ spec:
               service:
                 name: argocd-server
                 port:
-                  name: https
+                  name: http
