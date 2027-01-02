@@ -9,7 +9,17 @@ spec:
     email: joonas.palosuo@gmail.com
     privateKeySecretRef:
       name: letsencrypt-prod
+    # HTTP-01 through the public Gateway (infrastructure/gateway): the solver
+    # is an HTTPRoute, created next to the Certificate, on the Gateway's port-80
+    # listener, whose allowedRoutes admit the `gateway` namespace (where the
+    # listener certificates live). A Certificate in another namespace cannot
+    # attach there, so issue public certificates from the Gateway (listener +
+    # annotation), not from a per-app Certificate.
     solvers:
       - http01:
-          ingress:
-            class: nginx
+          gatewayHTTPRoute:
+            parentRefs:
+              - name: public
+                namespace: gateway
+                kind: Gateway
+                sectionName: http
