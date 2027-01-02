@@ -10,6 +10,9 @@ resources:
   - homeassistant-ingress.yaml
   - immich-ingress.yaml
   - rethink-ingress.yaml
+  - homeassistant-httproute.yaml
+  - immich-httproute.yaml
+  - rethink-httproute.yaml
 
 # Ingresses labelled ingress.boiss.it/lan-only get the LAN allowlist.
 components:

@@ -5,6 +5,7 @@ resources:
   - deployment.yaml
   - service.yaml
   - ingress-internal.yaml
+  - httproute.yaml
   - token.sealed.yaml
   - secret-path.sealed.yaml
 

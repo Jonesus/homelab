@@ -1,0 +1,52 @@
+# On the Cilium Gateways (homelab infrastructure/gateway): `public` is the
+# internet-facing one, `internal` serves *.internal on the LAN. X-Real-IP is
+# set to the peer Envoy saw, as ingress-nginx did (Envoy substitutes the
+# %DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT% command); Envoy appends the peer to
+# X-Forwarded-For itself.
+# Both Immich routes, hand-written. kuvat.palosuo.fi's DNS is managed by hand
+# (a CNAME to immich.boiss.it, outside external-dns's domain filters). Uploads
+# need nothing: Envoy streams bodies and has no size cap (nginx: 0, unlimited).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: immich
+  namespace: immich
+spec:
+  parentRefs:
+    - name: public
+      namespace: gateway
+  hostnames:
+    - immich.boiss.it
+    - kuvat.palosuo.fi
+  rules:
+    - backendRefs:
+        - name: immich-server
+          port: 2283
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            set:
+              - name: X-Real-IP
+                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: immich-internal
+  namespace: immich
+spec:
+  parentRefs:
+    - name: internal
+      namespace: gateway
+  hostnames:
+    - immich.internal
+  rules:
+    - backendRefs:
+        - name: immich-server
+          port: 2283
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            set:
+              - name: X-Real-IP
+                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"

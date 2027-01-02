@@ -7,6 +7,7 @@ resources:
   - loadbalancer.yaml
   - ingress.yaml
   - ingress-internal.yaml
+  - httproute.yaml
   - service.yaml
   - network-policy.yaml
 

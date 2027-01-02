@@ -1,6 +1,10 @@
 # vault.boiss.it on the public Gateway, vault.internal on the internal one
 # (infrastructure/gateway). Websocket notifications (/notifications/hub) need
 # nothing extra: Cilium's Envoy passes Upgrade: websocket through.
+#
+# X-Real-IP is set to the peer Envoy saw: Vaultwarden reads it (IP_HEADER
+# defaults to X-Real-IP) for its login rate limits, and Envoy, unlike nginx,
+# would pass a client-supplied one through unchanged.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -32,6 +36,12 @@ spec:
     - backendRefs:
         - name: vaultwarden
           port: 80
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            set:
+              - name: X-Real-IP
+                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -48,3 +58,9 @@ spec:
     - backendRefs:
         - name: vaultwarden
           port: 80
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            set:
+              - name: X-Real-IP
+                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"

@@ -6,6 +6,7 @@ resources:
   - service.yaml
   - ingress.yaml
   - ingress-internal.yaml
+  - httproute.yaml
   - state-pvc.yaml
 
 # Ingresses labelled ingress.boiss.it/lan-only get the LAN allowlist.

@@ -8,6 +8,7 @@ resources:
   - deployment.yaml
   - service.yaml
   - ingress-internal.yaml
+  - httproute.yaml
   - secrets.sealed.yaml
 
 # Device YAMLs are GitOps-managed: kustomize hashes the ConfigMap name, so

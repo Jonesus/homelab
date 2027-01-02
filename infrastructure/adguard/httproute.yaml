@@ -1,0 +1,27 @@
+# On the Cilium Gateways (homelab infrastructure/gateway): `public` is the
+# internet-facing one, `internal` serves *.internal on the LAN. X-Real-IP is
+# set to the peer Envoy saw, as ingress-nginx did (Envoy substitutes the
+# %DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT% command); Envoy appends the peer to
+# X-Forwarded-For itself.
+# LAN only: adguard.boiss.it is not carried over (AdGuard is being retired).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: adguard-internal
+  namespace: adguard
+spec:
+  parentRefs:
+    - name: internal
+      namespace: gateway
+  hostnames:
+    - adguard.internal
+  rules:
+    - backendRefs:
+        - name: adguard
+          port: 80
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            set:
+              - name: X-Real-IP
+                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"

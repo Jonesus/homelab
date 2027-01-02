@@ -1,0 +1,49 @@
+# On the Cilium Gateways (homelab infrastructure/gateway): `public` is the
+# internet-facing one, `internal` serves *.internal on the LAN. X-Real-IP is
+# set to the peer Envoy saw, as ingress-nginx did (Envoy substitutes the
+# %DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT% command); Envoy appends the peer to
+# X-Forwarded-For itself.
+# Uploads: no body cap (nginx: 0, unlimited), Envoy streams them.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: paperless
+  namespace: paperless
+spec:
+  parentRefs:
+    - name: public
+      namespace: gateway
+  hostnames:
+    - paperless.boiss.it
+  rules:
+    - backendRefs:
+        - name: paperless
+          port: 8000
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            set:
+              - name: X-Real-IP
+                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: paperless-internal
+  namespace: paperless
+spec:
+  parentRefs:
+    - name: internal
+      namespace: gateway
+  hostnames:
+    - paperless.internal
+  rules:
+    - backendRefs:
+        - name: paperless
+          port: 8000
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            set:
+              - name: X-Real-IP
+                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
