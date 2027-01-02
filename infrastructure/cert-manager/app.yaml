@@ -13,12 +13,24 @@ spec:
   source:
     chart: cert-manager
     repoURL: https://charts.jetstack.io
-    targetRevision: v1.21.4
+    targetRevision: v1.22.0
     helm:
       releaseName: cert-manager
       valuesObject:
         crds:
           enabled: true
+        # Certificates for Gateway listeners: a Gateway annotated with
+        # `cert-manager.io/cluster-issuer` gets one Certificate per HTTPS
+        # listener (hostname + certificateRefs), and the ACME HTTP-01 solver
+        # can answer through an HTTPRoute (`gatewayHTTPRoute`). The Gateway
+        # API CRDs come from the `gateway-api-crds` app (wave -1); cert-manager
+        # only looks for them at startup, so restart it if they were added
+        # after it started.
+        config:
+          apiVersion: controller.config.cert-manager.io/v1alpha1
+          kind: ControllerConfiguration
+          gatewayAPI:
+            enabled: true
   syncPolicy:
     automated:
       prune: true
