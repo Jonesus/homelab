@@ -8,10 +8,11 @@
 # SMS_BACKEND in the ConfigMap go together: if either is ever removed, remove
 # the other.
 #
-# ⚠️ NO BODY CAP IN FRONT OF THE API ANY MORE. ingress-nginx refused bodies
-# over 10m here (`proxy-body-size`); the Gateway has no such limit, and the
-# API refuses an oversized photo (PHOTO_MAX_UPLOAD_BYTES) only after Django
-# has read and spooled the whole multipart body to /tmp.
+# Body size: ingress-nginx refused bodies over 10m here (`proxy-body-size`),
+# and the Gateway has no such limit. The API now holds it: treffit-backend's
+# RequestBodyLimitMiddleware (from 0d0923c) answers 413 to a Content-Length
+# over REQUEST_MAX_BODY_BYTES (11 MiB) before reading the body. /tmp is
+# capped with `sizeLimit` in deployment-api.yaml as a backstop.
 #
 # X-Real-IP: Envoy, unlike nginx, passes a client's own X-Real-IP through, so
 # the API rules set it to the peer Envoy saw (Envoy substitutes the

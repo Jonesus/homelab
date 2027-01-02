@@ -48,7 +48,7 @@ spec:
           # commit that changes the command, or gunicorn exits immediately with
           # a config file it cannot find and the API is down. CI does not build
           # this image — see ../README.md and treffit-backend/docs/releasing.md.
-          image: ghcr.io/boissit/treffit-backend:sha-99f246a
+          image: ghcr.io/boissit/treffit-backend:sha-0d0923c
           # The Dockerfile's CMD takes gunicorn's default of **one** worker,
           # which is one request at a time per pod. Fine for `docker compose` on
           # a laptop and not for the only API a beta has. Sync workers: reads of
@@ -109,7 +109,7 @@ spec:
             # edit, and a stale value here is worse than an absent one because it
             # attributes a new build's errors to an old release.
             - name: SERVICE_VERSION
-              value: sha-99f246a
+              value: sha-0d0923c
             - name: POSTGRES_USER
               valueFrom:
                 secretKeyRef:
@@ -160,6 +160,13 @@ spec:
             - name: tmp
               mountPath: /tmp
       volumes:
+        # Capped, so /tmp can never fill the node's disk. Django spools every
+        # multipart file part over 2.5 MB here, and the backend refuses a body
+        # over 11 MiB (treffit-backend `body_limit`) before reading it, so three
+        # workers need at most ~35 MiB. Going over the cap makes the kubelet
+        # evict this pod instead of the node running out of disk. This is the
+        # backstop that replaced ingress-nginx's proxy-body-size.
         - name: tmp
-          emptyDir: {}
+          emptyDir:
+            sizeLimit: 256Mi
       restartPolicy: Always
