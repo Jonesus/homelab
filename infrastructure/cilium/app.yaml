@@ -89,6 +89,16 @@ spec:
         k8sClientRateLimit:
           qps: 20
           burst: 40
+        # Gateway API controller (replaces ingress-nginx): the operator turns
+        # Gateways of class `cilium` into a LoadBalancer Service plus Envoy
+        # config for the cilium-envoy DaemonSet. Needs the CRDs from the
+        # `gateway-api-crds` app. Turning it on forces
+        # bpf-lb-sock-hostns-only; the agents and operator must be restarted
+        # after a change here (no pod template changes, no automatic roll).
+        # Envoy appends the peer address to X-Forwarded-For and trusts no
+        # client-supplied hops (useRemoteAddress, xffNumTrustedHops: 0).
+        gatewayAPI:
+          enabled: true
         hubble:
           enabled: true
           relay:
