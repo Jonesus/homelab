@@ -1,8 +1,9 @@
-# The LAN-only Gateway for `*.internal` (infrastructure/INTERNAL-DNS.md). The
-# router's DNS answers `*.internal` with this address; the router never
-# forwards to it from the internet, so it is reachable from the LAN (the
-# servers network and the VLANs the router lets reach the services range)
-# only.
+# The LAN-only Gateway for `*.internal` (infrastructure/INTERNAL-DNS.md), on
+# 192.168.1.208, the address the router's DNS answers `*.internal` with (it
+# was ingress-nginx's until 2027-01-02). The router never forwards to it from
+# the internet (its port forward goes to `public`), so it is reachable from
+# the LAN only: the servers network and the VLANs the router lets reach the
+# services range.
 #
 #   http (80)    plain HTTP for every internal host, as ingress-nginx served
 #                them (no redirect: not every client has the internal CA).
@@ -21,7 +22,7 @@ spec:
   gatewayClassName: cilium
   addresses:
     - type: IPAddress
-      value: 192.168.1.216
+      value: 192.168.1.208
   listeners:
     - name: http
       protocol: HTTP
