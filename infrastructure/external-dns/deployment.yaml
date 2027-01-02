@@ -1,5 +1,7 @@
-# external-dns for `boiss.it`: every Ingress host under it becomes a CNAME onto
-# `boiss.it`, the single A record the DDNS CronJob keeps current.
+# external-dns for `boiss.it`: every HTTPRoute hostname under it (routes
+# accepted by a Gateway, infrastructure/gateway) becomes a CNAME onto `boiss.it`,
+# the single A record the DDNS CronJob keeps current. *.internal routes fall
+# outside the domain filter. Source `ingress` until 2027-01-02 (ingress-nginx).
 #
 # ⚠️ v0.22.0 is the last release with the in-tree Gandi provider (removed in
 # v0.23.0, no maintained webhook replacement yet). Moving past it means moving
@@ -12,15 +14,16 @@
 # hostnames it created itself (or was given, see the adoption note below).
 # Adopted 2027-01-02 by creating the TXT records for the hosts that existed then.
 #
-# `--force-default-targets`: since v0.18.0 the Ingress status address
-# (192.168.1.208, the LAN ingress IP) wins over `--default-targets`. Without this
-# flag every CNAME would be replaced with an A record to a private address.
+# `--force-default-targets`: since v0.18.0 the source's own address (for an
+# HTTPRoute, its Gateway's: 192.168.1.215, a LAN address) wins over
+# `--default-targets`. Without this flag every CNAME would be replaced with an A
+# record to a private address.
 #
 # Resilience: the Gandi provider treats every API error as fatal (a 502 from
 # api.gandi.net exits the process; none are "soft" errors that the loop retries).
 # So keep API calls rare: the record list is cached for an hour
 # (`--provider-cache-time`, reset whenever changes are applied), the periodic
-# sync runs every 10 minutes, and `--events` still reacts to Ingress changes
+# sync runs every 10 minutes, and `--events` still reacts to route changes
 # within 30s. A rare 502 is then a restart, not a crash loop.
 apiVersion: apps/v1
 kind: Deployment
@@ -44,7 +47,7 @@ spec:
         - name: external-dns
           image: registry.k8s.io/external-dns/external-dns:v0.22.0
           args:
-            - --source=ingress
+            - --source=gateway-httproute
             - --domain-filter=boiss.it
             - --provider=gandi
             - --policy=sync
