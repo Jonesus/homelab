@@ -1,3 +1,7 @@
+# Rollback copy, delete after 2027-01-16 (together with share-pv.yaml).
+# calibre's data as it was on the QNAP's NFS (192.168.1.103:/cluster/calibre)
+# until 2027-01-02, when it was copied to `calibre-data` (data-pvc.yaml) on the
+# TrueNAS over iSCSI. Nothing mounts it; the files there are frozen at the copy.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

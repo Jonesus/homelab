@@ -6,7 +6,10 @@ metadata:
   labels:
     app: calibre
 spec:
-  replicas: 0
+  replicas: 1
+  # Recreate: the data volume is RWO iSCSI, so the old pod must let go first.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: calibre
@@ -35,9 +38,9 @@ spec:
               mountPath: /books
               subPath: library
           # Every request reads app.db (the anonymous user is loaded from it), so /login
-          # fails with 500 when the SQLite handle on NFS goes bad, e.g. after the NFS
-          # server loses its state ("state recovery failed ... error = -116"). The open
-          # file never recovers; only a restart does.
+          # answering is a fair check that the app and its DB are alive. The probes were
+          # first added for stale NFS handles; since the move to iSCSI the liveness probe
+          # is only a once-a-minute safety net, not something that hammers the DB.
           startupProbe:
             # The universal-calibre mod apt-installs on every start: allow 15 minutes.
             httpGet:
@@ -49,7 +52,7 @@ spec:
             httpGet:
               path: /login
               port: 8083
-            periodSeconds: 30
+            periodSeconds: 60
             timeoutSeconds: 10
             failureThreshold: 3
           resources:
@@ -76,7 +79,9 @@ spec:
       volumes:
         - name: calibre-data
           persistentVolumeClaim:
-            claimName: nfs-calibre-pvc
+            # iSCSI on the TrueNAS (data-pvc.yaml), RWO: one pod at a time, so a
+            # rollout stops the old pod before the new one can mount it.
+            claimName: calibre-data
       securityContext:
         # Still root: the universal-calibre Docker mod apt-installs calibre's libraries
         # on every start, and LinuxServer images refuse mods in non-root mode. s6 drops

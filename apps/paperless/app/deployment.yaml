@@ -6,7 +6,10 @@ metadata:
   labels:
     app: paperless
 spec:
-  replicas: 0
+  replicas: 1
+  # Recreate: the data volume is RWO iSCSI, so the old pod must let go first.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: paperless
@@ -60,7 +63,11 @@ spec:
             - name: media
               mountPath: /usr/src/paperless/media
               subPath: media
-            - name: media
+            # PAPERLESS_DATA_DIR (Whoosh index, celerybeat-schedule.db, classifier,
+            # logs) on iSCSI since 2027-01-02: those take file locks, which leak on
+            # the QNAP's NFSv4 server. The old copy, with the pre-Postgres db.sqlite3,
+            # stays frozen at data/ on the NFS volume as rollback until 2027-01-16.
+            - name: data
               mountPath: /usr/src/paperless/data
               subPath: data
             - name: run
@@ -90,6 +97,9 @@ spec:
         - name: media
           persistentVolumeClaim:
             claimName: nfs-paperless-pvc
+        - name: data
+          persistentVolumeClaim:
+            claimName: paperless-data
         - name: run
           emptyDir: {}
         - name: tmp
@@ -98,8 +108,8 @@ spec:
           emptyDir: {}
       restartPolicy: Always
       securityContext:
-        # Non-root as paperless (1000), which already owns everything on the NFS
-        # volume; the image detects it and skips its root-only init. s6 accepts the
+        # Non-root as paperless (1000), which already owns everything on both data
+        # volumes; the image detects it and skips its root-only init. s6 accepts the
         # root-owned 0777 emptyDir at /run only with the S6_YES_I_WANT... variable.
         runAsNonRoot: true
         runAsUser: 1000

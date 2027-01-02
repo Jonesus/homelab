@@ -1,3 +1,4 @@
+# Rollback copy, delete after 2027-01-16 (together with share-pvc.yaml). Not mounted.
 apiVersion: v1
 kind: PersistentVolume
 metadata:
