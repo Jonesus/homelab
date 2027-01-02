@@ -16,7 +16,10 @@ spec:
     # The admin page is not public: send it to the LAN name, which resolves
     # only on the LAN (router DNS) and is served only by the internal
     # Gateway. ingress-nginx allowlisted the LAN here instead; a Gateway has no
-    # source-address match.
+    # source-address match. No `scheme: https` in the redirect: Cilium applies
+    # a scheme redirect only to requests not already on https (it is meant
+    # for http-to-https), so on this https-only route it would never fire;
+    # without it the redirect keeps the request's scheme, https.
     - matches:
         - path:
             type: PathPrefix
@@ -24,7 +27,6 @@ spec:
       filters:
         - type: RequestRedirect
           requestRedirect:
-            scheme: https
             hostname: vault.internal
             statusCode: 302
     - backendRefs:
