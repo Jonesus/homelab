@@ -235,3 +235,44 @@ spec:
   # concerned, and no selector or ipBlock in this API matches a node. The
   # rule is `alertmanager-home-assistant` in `cilium.yaml`.
   egress: []
+---
+# In from the Cilium Gateways (`public`, `internal`; infrastructure/gateway):
+# their Envoy is the reserved `ingress` identity, which plain NetworkPolicy
+# cannot name. Same pod ports as the ingress-nginx policy above.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: otel-collector-from-gateway
+  namespace: pilke
+spec:
+  endpointSelector:
+    matchLabels:
+      app: otel-collector
+  ingress:
+    - fromEntities:
+        - ingress
+      toPorts:
+        - ports:
+            - port: "4319"
+              protocol: TCP
+---
+# In from the Cilium Gateways (`public`, `internal`; infrastructure/gateway):
+# their Envoy is the reserved `ingress` identity, which plain NetworkPolicy
+# cannot name. Same pod ports as the ingress-nginx policy above.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: grafana-from-gateway
+  namespace: pilke
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/instance: pilke
+      app.kubernetes.io/name: grafana
+  ingress:
+    - fromEntities:
+        - ingress
+      toPorts:
+        - ports:
+            - port: "3000"
+              protocol: TCP

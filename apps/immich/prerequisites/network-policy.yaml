@@ -239,3 +239,24 @@ spec:
         - ports:
             - port: "6443"
               protocol: TCP
+---
+# In from the Cilium Gateways (`public`, `internal`; infrastructure/gateway):
+# their Envoy is the reserved `ingress` identity, which plain NetworkPolicy
+# cannot name. Same pod ports as the ingress-nginx policy above.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: immich-server-from-gateway
+  namespace: immich
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/instance: immich
+      app.kubernetes.io/name: server
+  ingress:
+    - fromEntities:
+        - ingress
+      toPorts:
+        - ports:
+            - port: "2283"
+              protocol: TCP

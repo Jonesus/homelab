@@ -122,3 +122,23 @@ spec:
               protocol: UDP
             - port: "53"
               protocol: TCP
+---
+# In from the Cilium Gateways (`public`, `internal`; infrastructure/gateway):
+# their Envoy is the reserved `ingress` identity, which plain NetworkPolicy
+# cannot name. Same pod ports as the ingress-nginx policy above.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: adguard-from-gateway
+  namespace: adguard
+spec:
+  endpointSelector:
+    matchLabels:
+      app: adguard
+  ingress:
+    - fromEntities:
+        - ingress
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
