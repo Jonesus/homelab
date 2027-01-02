@@ -1,0 +1,152 @@
+# The public Gateway: what the router's port forward (80/443) and hairpin NAT
+# point at (~/code/kube/homenet/mikrotik, `cluster_ingress_ip`), so everything
+# attached here is on the internet.
+#
+#   http (80)    catch-all redirect to https (httproute-https-redirect.yaml);
+#                only the `gateway` namespace (that route and cert-manager's
+#                HTTP-01 solver routes) and `taulu` (served over plain HTTP on
+#                purpose) may attach.
+#   https (443)  one listener per public hostname, each with its own Let's
+#                Encrypt certificate: cert-manager's gateway-shim turns every
+#                listener with a hostname and a certificateRef into a
+#                Certificate (Secret `<certificateRefs.name>` here) because of
+#                the cluster-issuer annotation. A new public host is a new
+#                listener here plus an HTTPRoute in the app's namespace with
+#                `parentRefs: [{name: public, namespace: gateway}]`.
+#
+# The address is pinned (LB IPAM, pool `services`); Cilium L2-announces it.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: public
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  gatewayClassName: cilium
+  addresses:
+    - type: IPAddress
+      value: 192.168.1.215
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values:
+                  - gateway
+                  - taulu
+    - name: calibre-boiss-it
+      hostname: calibre.boiss.it
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: calibre-boiss-it-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: hassio-boiss-it
+      hostname: hassio.boiss.it
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: hassio-boiss-it-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: immich-boiss-it
+      hostname: immich.boiss.it
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: immich-boiss-it-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: jelly-boiss-it
+      hostname: jelly.boiss.it
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: jelly-boiss-it-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: paperless-boiss-it
+      hostname: paperless.boiss.it
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: paperless-boiss-it-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: rss-boiss-it
+      hostname: rss.boiss.it
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: rss-boiss-it-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: taulu-boiss-it
+      hostname: taulu.boiss.it
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: taulu-boiss-it-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: vault-boiss-it
+      hostname: vault.boiss.it
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: vault-boiss-it-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: api-pilke-app
+      hostname: api.pilke.app
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: api-pilke-app-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: kuvat-palosuo-fi
+      hostname: kuvat.palosuo.fi
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: kuvat-palosuo-fi-tls
+      allowedRoutes:
+        namespaces:
+          from: All

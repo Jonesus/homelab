@@ -6,7 +6,7 @@
 # clients, DNS rewrites and the router's port forward name them:
 #   .208 ingress-nginx   .209 AdGuard DNS    .210 zigbee2mqtt UI
 #   .211 mosquitto       .212 rethink        .213 syslog
-#   .214 Home Assistant
+#   .214 Home Assistant    .215 Gateway `public`  .216 Gateway `internal`
 apiVersion: cilium.io/v2
 kind: CiliumLoadBalancerIPPool
 metadata:

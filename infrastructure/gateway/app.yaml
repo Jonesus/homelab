@@ -1,0 +1,35 @@
+# The cluster's HTTP(S) entry points: Cilium Gateway API Gateways (class
+# `cilium`), replacing ingress-nginx. Apps attach HTTPRoutes from their own
+# namespaces. See resources/ and infrastructure/INTERNAL-DNS.md.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gateway
+  namespace: argocd
+  annotations:
+    # After the Gateway API CRDs (-1), Cilium and cert-manager (0) and the
+    # LB IP pool (cilium-resources, 1).
+    argocd.argoproj.io/sync-wave: "2"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    namespace: gateway
+    server: https://kubernetes.default.svc
+  project: default
+  source:
+    path: infrastructure/gateway/resources
+    repoURL: https://github.com/jonesus/homelab
+    targetRevision: HEAD
+  syncPolicy:
+    automated:
+      prune: true
+    syncOptions:
+      - CreateNamespace=true
+    # Only cert-manager's ACME HTTP-01 solver pods run here, and they meet
+    # the restricted level.
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/audit: restricted
+        pod-security.kubernetes.io/warn: restricted

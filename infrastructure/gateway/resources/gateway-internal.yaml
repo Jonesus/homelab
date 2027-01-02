@@ -1,0 +1,262 @@
+# The LAN-only Gateway for `*.internal` (infrastructure/INTERNAL-DNS.md). The
+# router's DNS answers `*.internal` with this address; the router never
+# forwards to it from the internet, so it is reachable from the LAN (the
+# servers network and the VLANs the router lets reach the services range)
+# only.
+#
+#   http (80)    plain HTTP for every internal host, as ingress-nginx served
+#                them (no redirect: not every client has the internal CA).
+#   https (443)  one listener per hostname with a certificate from the
+#                `internal-ca` ClusterIssuer (cert-manager's gateway-shim, as
+#                on `public`). A new internal host is a new listener here plus
+#                an HTTPRoute with `parentRefs: [{name: internal, namespace:
+#                gateway}]` and its hostname.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: internal
+  annotations:
+    cert-manager.io/cluster-issuer: internal-ca
+spec:
+  gatewayClassName: cilium
+  addresses:
+    - type: IPAddress
+      value: 192.168.1.216
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: adguard-internal
+      hostname: adguard.internal
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: adguard-internal-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: argo-internal
+      hostname: argo.internal
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: argo-internal-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: calibre-internal
+      hostname: calibre.internal
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: calibre-internal-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: esphome-internal
+      hostname: esphome.internal
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: esphome-internal-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: frame-internal
+      hostname: frame.internal
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: frame-internal-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: ha-mcp-internal
+      hostname: ha-mcp.internal
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: ha-mcp-internal-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: hass-internal
+      hostname: hass.internal
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: hass-internal-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: hass-zones-internal
+      hostname: hass-zones.internal
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: hass-zones-internal-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: immich-internal
+      hostname: immich.internal
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: immich-internal-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: jelly-internal
+      hostname: jelly.internal
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: jelly-internal-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: paperless-internal
+      hostname: paperless.internal
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: paperless-internal-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: pilke-internal
+      hostname: pilke.internal
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: pilke-internal-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: pilke-o11y-internal
+      hostname: pilke-o11y.internal
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: pilke-o11y-internal-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: prowlarr-internal
+      hostname: prowlarr.internal
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: prowlarr-internal-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: radarr-internal
+      hostname: radarr.internal
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: radarr-internal-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: rethink-internal
+      hostname: rethink.internal
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: rethink-internal-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: rss-internal
+      hostname: rss.internal
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: rss-internal-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: sonarr-internal
+      hostname: sonarr.internal
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: sonarr-internal-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: taulu-internal
+      hostname: taulu.internal
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: taulu-internal-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: trans-internal
+      hostname: trans.internal
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: trans-internal-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: vault-internal
+      hostname: vault.internal
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: vault-internal-tls
+      allowedRoutes:
+        namespaces:
+          from: All

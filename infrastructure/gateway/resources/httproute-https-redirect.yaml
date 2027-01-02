@@ -1,0 +1,18 @@
+# Everything on the public Gateway's port 80 goes to https, as ingress-nginx's
+# ssl-redirect did (308 there, 301 here). More specific routes win over this
+# one: cert-manager's HTTP-01 solver routes (hostname + exact
+# /.well-known/acme-challenge/<token> path) and taulu's plain-HTTP route.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: https-redirect
+spec:
+  parentRefs:
+    - name: public
+      sectionName: http
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            statusCode: 301
