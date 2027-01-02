@@ -65,6 +65,20 @@ data:
             endpoint: 0.0.0.0:4319
             auth:
               authenticator: bearertokenauth
+            # ⚠️ 1 MiB, the cap ingress-nginx's `proxy-body-size: 1m` held in
+            # front of this port until the move to Cilium's Gateway, which has
+            # no body limit of its own. The default is 20 MiB. The app's span
+            # batches are a few kB; the OTLP/HTTP receiver answers a larger
+            # body with an error before it is decoded.
+            #
+            # ⚠️ NO RATE LIMIT ANY MORE. nginx also held 5 r/s (burst 15) and
+            # 10 connections per client address here; the Gateway cannot, and
+            # collector-contrib 0.159.0 has no rate-limiting processor or
+            # extension (`otelcol-contrib components`). What bounds a flood
+            # from somebody who has read the key out of the bundle is now this
+            # cap, `memory_limiter` below, and rotating the key
+            # (`../rotate-otlp-ingest-key.bash`).
+            max_request_body_size: 1048576
 
     processors:
       # First in every pipeline, and it has to be: it works by refusing data at

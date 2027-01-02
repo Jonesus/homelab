@@ -29,6 +29,7 @@ resources:
 
   # LAN only, on internal-ca.
   - ingress-grafana.yaml
+  - httproute-grafana.yaml
 
   # ⚠️ THE ONLY INTERNET-FACING OBJECT IN THIS STACK, and both of the things
   # that gate it hold. The collector requires a key: this file routes one path
@@ -49,6 +50,8 @@ resources:
   # uploads. nginx annotations are per-Ingress: merged, one of those two values
   # would be wrong.
   - ingress-otlp.yaml
+  # The same, on the public Gateway (ingress-nginx goes after the cutover).
+  - httproute-otlp.yaml
 
 namespace: pilke
 

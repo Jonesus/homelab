@@ -1,0 +1,17 @@
+# Lets pilke's HTTPRoutes (api.pilke.app/assets, pilke.internal/assets) send
+# to Garage's S3 API Service directly; see apps/pilke/app/httproute.yaml.
+# The Service only, and only from HTTPRoutes in `pilke`.
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: pilke-httproutes
+  namespace: garage
+spec:
+  from:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: pilke
+  to:
+    - group: ""
+      kind: Service
+      name: garage

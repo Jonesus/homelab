@@ -1,0 +1,43 @@
+# ⚠️ THE ONLY PUBLIC SURFACE IN THIS STACK, moved from ingress-otlp.yaml (read
+# its header: the legal gate, the ingest key, and why this is a path on
+# api.pilke.app) to the public Gateway.
+#
+# What changed on the way:
+#   - The 1m body cap now lives in the collector (`max_request_body_size` on
+#     `otlp/public`, collector-config.yaml): the Gateway has none.
+#   - The per-address rate limit (5 r/s, burst 15, 10 connections) is GONE:
+#     neither the Gateway nor collector-contrib 0.159.0 can express it. See the
+#     note on `otlp/public`.
+#   - Its own HTTPRoute still, so the API's route (apps/pilke/app) never
+#     shares a rule with this one. Longest path wins, so the API's `/` is
+#     untouched.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: pilke-otlp
+  namespace: pilke
+spec:
+  parentRefs:
+    - name: public
+      namespace: gateway
+  hostnames:
+    - api.pilke.app
+  rules:
+    # ONLY THIS PATH, rewritten to the one path the receiver serves: a
+    # literal replacement, as rewrite-target was, so nothing else under
+    # /otlp reaches the collector. No /otlp/v1/logs, no gRPC.
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /otlp/v1/traces
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /v1/traces
+      backendRefs:
+        # ⚠️ 4319, NOT 4318: 4319 is the receiver that requires the bearer
+        # token; 4318 is the open in-cluster one (ingress-otlp.yaml).
+        - name: otel-collector
+          port: 4319

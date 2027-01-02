@@ -17,6 +17,8 @@ resources:
   # is ever removed, remove the other.
   - ingress.yaml
   - assets-route-public.yaml
+  # The same routes on the Gateways (ingress-nginx goes after the cutover).
+  - httproute.yaml
   - db-dump.yaml
   # The weekly and monthly venue hours sync, and its volume.
   - venue-sources.yaml

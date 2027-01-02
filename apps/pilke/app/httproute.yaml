@@ -1,0 +1,84 @@
+# The API on the Gateways (infrastructure/gateway), replacing ingress.yaml,
+# assets-route-public.yaml, ingress-internal.yaml and assets-route.yaml.
+#
+# ⚠️ `pilke` (api.pilke.app) MAKES THE API REACHABLE FROM THE INTERNET, like
+# ingress.yaml, and the same condition holds: SMS_BACKEND must stay set in the
+# ConfigMap, or POST /api/auth/login returns the one-time code in its body.
+#
+# ⚠️ NO BODY CAP IN FRONT OF THE API ANY MORE. ingress-nginx refused bodies
+# over 10m here (`proxy-body-size`); the Gateway has no such limit, and the
+# API refuses an oversized photo (PHOTO_MAX_UPLOAD_BYTES) only after Django
+# has read and spooled the whole multipart body to /tmp.
+#
+# X-Real-IP: Envoy, unlike nginx, passes a client's own X-Real-IP through, so
+# every route sets it to the peer Envoy saw (Envoy substitutes the
+# %DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT% command in header values).
+# X-Forwarded-For needs nothing: Envoy appends the peer, and
+# `client_address.py` reads the rightmost entry.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: pilke
+  namespace: pilke
+spec:
+  parentRefs:
+    - name: public
+      namespace: gateway
+  hostnames:
+    - api.pilke.app
+  rules:
+    - backendRefs:
+        - name: pilke-api
+          port: 8000
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            set:
+              - name: X-Real-IP
+                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+    # /assets: Garage's S3 API, straight across namespaces (ReferenceGrant
+    # in apps/garage/app). Everything assets-route.yaml says about the Host
+    # and the path holds: no URLRewrite and no hostname rewrite here, because a
+    # presigned URL's signature covers both, and the Gateway forwards the
+    # client's Host unchanged. Port 3900 (S3, signed requests only), never 3902.
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /assets
+      backendRefs:
+        - name: garage
+          namespace: garage
+          port: 3900
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: pilke-internal
+  namespace: pilke
+spec:
+  parentRefs:
+    - name: internal
+      namespace: gateway
+  hostnames:
+    - pilke.internal
+  rules:
+    - backendRefs:
+        - name: pilke-api
+          port: 8000
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            set:
+              - name: X-Real-IP
+                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+    # Signed URLs name api.pilke.app, so a photograph 403s on this host; the
+    # route is the LAN path to the S3 API for clients that sign their own
+    # requests (assets-route.yaml).
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /assets
+      backendRefs:
+        - name: garage
+          namespace: garage
+          port: 3900
