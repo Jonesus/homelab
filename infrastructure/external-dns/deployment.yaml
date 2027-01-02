@@ -28,7 +28,7 @@ metadata:
   name: external-dns
   namespace: external-dns
 spec:
-  replicas: 1
+  replicas: 0
   selector:
     matchLabels:
       app: external-dns
